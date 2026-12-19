@@ -6,7 +6,7 @@ import {
   PinjamanWajib,
   TagihanBunga,
 } from '../types';
-import { getLoanBreakdown } from '../utils/finance';
+import { calculatePeriodInterest, getLoanBreakdown } from '../utils/finance';
 import { commitPaymentTransaction } from '../services/firestoreService';
 import { formatRupiah, formatTanggal, getTodayISO, parseNonNegativeInt } from '../utils/format';
 
@@ -143,7 +143,7 @@ export function PaymentModal({
               `Pokok bayar untuk ${row.kodePinjaman} melebihi sisa pokok ${formatRupiah(row.sisaPokok)}.`,
             );
           }
-          if (b > row.totalBungaBelumBayar) {
+          if (row.totalBungaBelumBayar > 0 && b > row.totalBungaBelumBayar) {
             throw new Error(
               `Bunga bayar untuk ${row.kodePinjaman} melebihi total tagihan bunga ${formatRupiah(row.totalBungaBelumBayar)}.`,
             );
@@ -187,7 +187,10 @@ export function PaymentModal({
           setBusy(false);
           return;
         }
-        if (bAmt > singleBreakdown.totalBungaBelumBayar) {
+        if (
+          singleBreakdown.totalBungaBelumBayar > 0 &&
+          bAmt > singleBreakdown.totalBungaBelumBayar
+        ) {
           setError(
             `Nominal melebihi total tagihan bunga belum dibayar (${formatRupiah(singleBreakdown.totalBungaBelumBayar)}).`,
           );
@@ -396,58 +399,83 @@ export function PaymentModal({
             </div>
           )}
 
-          {mode === 'BAYAR_BUNGA' && singleBreakdown && (
-            <div className="space-y-3">
-              {singleBreakdown.totalBungaBelumBayar === 0 ? (
-                <div className="p-3.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46]">
-                  Tidak ada tagihan bunga jatuh tempo yang belum dibayar untuk pinjaman ini.
-                </div>
-              ) : (
-                <>
-                  <div className="text-xs text-[#56665F]">
-                    Total tagihan bunga belum lunas:{' '}
-                    <strong className="font-mono text-[#17231E] tabular-nums">
-                      {formatRupiah(singleBreakdown.totalBungaBelumBayar)}
-                    </strong>
-                    . Pembayaran bunga <strong>tidak mengurangi pokok pinjaman</strong> dan dicatat
-                    terpisah di kas masuk sebagai pendapatan bunga.
-                  </div>
-                  <div className="max-h-36 overflow-y-auto border border-[#E0E5DF] rounded-lg divide-y divide-[#EEF1ED]">
-                    {singleBreakdown.tagihanBelumBayar.map((t) => (
-                      <div
-                        key={t.id}
-                        className="flex items-center justify-between px-3 py-2 text-xs"
+          {mode === 'BAYAR_BUNGA' && singleBreakdown && (() => {
+            const estimasiBunga = calculatePeriodInterest(
+              singleBreakdown.sisaPokok,
+              singleBreakdown.sukuBungaPersen || 15,
+            );
+            const noGeneratedBill = singleBreakdown.totalBungaBelumBayar === 0;
+            return (
+              <div className="space-y-3">
+                {noGeneratedBill ? (
+                  <div className="p-3.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
+                    <p>
+                      Belum ada tagihan periode aktif untuk pinjaman ini (biasanya karena pinjaman
+                      belum disinkronkan di menu <strong>Pembayaran Bunga</strong> atau belum
+                      berjalan 6 bulan dari tanggal pinjaman). Anda tetap bisa mencatat pembayaran
+                      bunga manual di bawah ini.
+                    </p>
+                    {estimasiBunga > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNominalBungaInput(String(estimasiBunga))}
+                        className="px-2.5 py-1 rounded bg-[#92400E] text-white text-[11px] font-semibold hover:bg-[#78350F] cursor-pointer"
                       >
-                        <div>
-                          <span className="font-medium text-[#17231E]">{t.periodeNama}</span>
-                          <span className="text-[#56665F] ml-2">
-                            Jatuh tempo {formatTanggal(t.tanggalRahina)}
+                        Isi estimasi {singleBreakdown.sukuBungaPersen || 15}% ({formatRupiah(estimasiBunga)})
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-xs text-[#56665F]">
+                      Total tagihan bunga belum lunas:{' '}
+                      <strong className="font-mono text-[#17231E] tabular-nums">
+                        {formatRupiah(singleBreakdown.totalBungaBelumBayar)}
+                      </strong>
+                      . Pembayaran bunga <strong>tidak mengurangi pokok pinjaman</strong> dan dicatat
+                      terpisah di kas masuk sebagai pendapatan bunga.
+                    </div>
+                    <div className="max-h-36 overflow-y-auto border border-[#E0E5DF] rounded-lg divide-y divide-[#EEF1ED]">
+                      {singleBreakdown.tagihanBelumBayar.map((t) => (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between px-3 py-2 text-xs"
+                        >
+                          <div>
+                            <span className="font-medium text-[#17231E]">{t.periodeNama}</span>
+                            <span className="text-[#56665F] ml-2">
+                              Jatuh tempo {formatTanggal(t.tanggalRahina)}
+                            </span>
+                          </div>
+                          <span className="font-mono font-semibold text-[#17231E] tabular-nums">
+                            {formatRupiah(t.sisaBunga)}
                           </span>
                         </div>
-                        <span className="font-mono font-semibold text-[#17231E] tabular-nums">
-                          {formatRupiah(t.sisaBunga)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#17231E] mb-1.5">
-                      Nominal Pembayaran Bunga (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={singleBreakdown.totalBungaBelumBayar}
-                      value={nominalBungaInput}
-                      onChange={(e) => setNominalBungaInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-[#CFD8D0] text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
-                      placeholder="Masukkan nominal bunga"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+                      ))}
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label className="block text-xs font-medium text-[#17231E] mb-1.5">
+                    Nominal Pembayaran Bunga (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={noGeneratedBill ? undefined : singleBreakdown.totalBungaBelumBayar}
+                    value={nominalBungaInput}
+                    onChange={(e) => setNominalBungaInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#CFD8D0] text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
+                    placeholder={
+                      estimasiBunga > 0
+                        ? `Contoh: ${estimasiBunga}`
+                        : 'Masukkan nominal bunga'
+                    }
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           {mode === 'BAYAR_POKOK' && singleBreakdown && (
             <div className="space-y-3">
@@ -534,9 +562,14 @@ export function PaymentModal({
               <div className="max-h-60 overflow-y-auto border border-[#E0E5DF] rounded-lg divide-y divide-[#EEF1ED]">
                 {combinedRows.map((row) => {
                   const inp = combinedInputs[row.loanId] || { pokok: '0', bunga: '0' };
+                  const estimasiBunga = calculatePeriodInterest(
+                    row.sisaPokok,
+                    row.sukuBungaPersen || 15,
+                  );
+                  const noGeneratedBill = row.totalBungaBelumBayar === 0;
                   return (
                     <div key={row.loanId} className="p-3.5 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="text-sm font-semibold text-[#17231E]">
                             {row.kodePinjaman}
@@ -547,9 +580,31 @@ export function PaymentModal({
                           </span>
                         </div>
                         <span className="text-xs font-mono text-[#B45309] tabular-nums">
-                          Bunga: {formatRupiah(row.totalBungaBelumBayar)}
+                          {noGeneratedBill
+                            ? 'Tagihan periode: Rp 0'
+                            : `Bunga: ${formatRupiah(row.totalBungaBelumBayar)}`}
                         </span>
                       </div>
+                      {noGeneratedBill && estimasiBunga > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 text-[11px] text-[#92400E]">
+                          <span>
+                            Belum ada tagihan periode aktif. Estimasi{' '}
+                            {row.sukuBungaPersen || 15}%: <strong>{formatRupiah(estimasiBunga)}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCombinedInputs((prev) => ({
+                                ...prev,
+                                [row.loanId]: { ...inp, bunga: String(estimasiBunga) },
+                              }))
+                            }
+                            className="px-2 py-0.5 rounded bg-[#92400E] text-white font-semibold hover:bg-[#78350F] cursor-pointer whitespace-nowrap"
+                          >
+                            Isi {formatRupiah(estimasiBunga)}
+                          </button>
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] text-[#56665F] mb-1">
@@ -576,7 +631,7 @@ export function PaymentModal({
                           <input
                             type="number"
                             min={0}
-                            max={row.totalBungaBelumBayar}
+                            max={noGeneratedBill ? undefined : row.totalBungaBelumBayar}
                             value={inp.bunga}
                             onChange={(e) =>
                               setCombinedInputs((prev) => ({
@@ -649,10 +704,7 @@ export function PaymentModal({
             </button>
             <button
               type="submit"
-              disabled={
-                busy ||
-                (mode === 'BAYAR_BUNGA' && (singleBreakdown?.totalBungaBelumBayar || 0) === 0)
-              }
+              disabled={busy}
               className="px-5 py-2 text-sm font-medium text-white bg-[#0E3B2E] rounded-lg hover:bg-[#14503F] transition-colors cursor-pointer disabled:opacity-50"
             >
               {busy

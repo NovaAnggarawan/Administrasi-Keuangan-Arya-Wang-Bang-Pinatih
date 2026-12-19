@@ -435,7 +435,7 @@ service cloud.firestore {
         && isValidPembayaran(incoming())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan', 'tanggal']);
       allow delete: if isValidId(pembayaranId) && isAdmin();
     }
 

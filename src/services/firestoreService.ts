@@ -1366,3 +1366,90 @@ export async function payMemberPeriodCombined(input: {
     items,
   });
 }
+
+export async function updateTagihanTanggalBayar(input: {
+  bills: TagihanBunga[];
+  newDate: string;
+  syncKasMasuk: boolean;
+  allKasMasuk: KasMasuk[];
+  allPembayaran: Array<{ id: string; loanType: string; tanggal: string; anggotaId: string }>;
+}) {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.newDate)) {
+    throw new Error('Tanggal pembayaran tidak valid.');
+  }
+  const targets = input.bills.filter((b) => b.bungaDibayar > 0 || Boolean(b.tanggalBayar));
+  if (targets.length === 0) {
+    throw new Error('Tidak ada data pembayaran bunga untuk diperbarui.');
+  }
+
+  const batch = writeBatch(db);
+  const updatedKasIds = new Set<string>();
+  const updatedPayIds = new Set<string>();
+
+  for (const bill of targets) {
+    const oldDate = bill.tanggalBayar;
+    batch.update(doc(db, 'tagihan_bunga', bill.id), {
+      tanggalBayar: input.newDate,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (input.syncKasMasuk && oldDate && oldDate !== input.newDate) {
+      const targetKategori: KategoriKasMasuk =
+        bill.loanType === 'WAJIB' ? 'BUNGA_WAJIB' : 'BUNGA_BEBAS';
+
+      const matchingKas = input.allKasMasuk.filter(
+        (k) =>
+          !k.dibatalkan &&
+          !updatedKasIds.has(k.id) &&
+          k.anggotaId === bill.anggotaId &&
+          k.kategori === targetKategori &&
+          k.tanggal === oldDate &&
+          k.sumber.includes(bill.kodePinjaman),
+      );
+
+      for (const km of matchingKas) {
+        updatedKasIds.add(km.id);
+        batch.update(doc(db, 'kas_masuk', km.id), {
+          tanggal: input.newDate,
+        });
+
+        if (km.referensiPembayaranId && !updatedPayIds.has(km.referensiPembayaranId)) {
+          const payDoc = input.allPembayaran.find((p) => p.id === km.referensiPembayaranId);
+          if (payDoc && payDoc.tanggal === oldDate) {
+            const shouldUpdateParent =
+              payDoc.loanType !== 'GABUNGAN' || targets.length > 1;
+            if (shouldUpdateParent) {
+              updatedPayIds.add(payDoc.id);
+              batch.update(doc(db, 'pembayaran', payDoc.id), {
+                tanggal: input.newDate,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const first = targets[0];
+  addRiwayatToBatch(batch, {
+    tanggal: input.newDate,
+    jenisAktivitas: 'EDIT_TANGGAL_BAYAR',
+    entitas: 'Tagihan_Bunga',
+    referensiId: first.id,
+    anggotaNama: first.anggotaNama,
+    nominal: targets.reduce((a, b) => a + b.bungaDibayar, 0),
+    keterangan: `Ubah tanggal pembayaran bunga ${targets.map((t) => t.kodePinjaman).join(', ')} (${first.periodeNama}) ke ${input.newDate}${updatedKasIds.size > 0 ? ` (+${updatedKasIds.size} Kas Masuk)` : ''}`,
+  });
+
+  try {
+    await batch.commit();
+    return {
+      updatedBills: targets.length,
+      updatedKas: updatedKasIds.size,
+      updatedPembayaran: updatedPayIds.size,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `tagihan_bunga/${first.id}`);
+  }
+}
+

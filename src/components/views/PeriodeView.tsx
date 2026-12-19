@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, FileDown, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Calendar, CheckCircle2, FileDown, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import {
   AppDataState,
   LoanType,
@@ -16,6 +16,7 @@ import {
   generateMissingBillsForPeriod,
   payMemberPeriodCombined,
   togglePeriodeStatus,
+  updateTagihanTanggalBayar,
 } from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
@@ -67,6 +68,13 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
 
   const [confirmPayCombined, setConfirmPayCombined] = useState<CombinedMemberRow | null>(null);
   const [payDate, setPayDate] = useState(getTodayISO());
+  const [editDateTarget, setEditDateTarget] = useState<{
+    label: string;
+    oldDate: string;
+    bills: TagihanBunga[];
+  } | null>(null);
+  const [editNewDate, setEditNewDate] = useState('');
+  const [editSyncKas, setEditSyncKas] = useState(true);
   const [confirmDeletePeriode, setConfirmDeletePeriode] = useState<PeriodePembayaran | null>(null);
   const [confirmDeleteBill, setConfirmDeleteBill] = useState<TagihanBunga | null>(null);
 
@@ -188,7 +196,32 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     return allBillsInPeriod.filter((t) => t.loanType === typeFilter);
   }, [allBillsInPeriod, typeFilter]);
 
+  const singleTypeTotals = useMemo(() => {
+    const totalDasarPokok = singleTypeBills.reduce((a, b) => a + b.dasarPokok, 0);
+    const totalBunga = singleTypeBills.reduce((a, b) => a + b.nominalBunga, 0);
+    const totalDibayar = singleTypeBills.reduce((a, b) => a + b.bungaDibayar, 0);
+    const totalSisa = singleTypeBills.reduce((a, b) => a + b.sisaBunga, 0);
+    const memberCount = new Set(singleTypeBills.map((t) => t.anggotaId)).size;
+    return {
+      memberCount,
+      billCount: singleTypeBills.length,
+      totalDasarPokok,
+      totalBunga,
+      totalDibayar,
+      totalSisa,
+    };
+  }, [singleTypeBills]);
+
   const stats = useMemo(() => {
+    if (typeFilter !== 'ALL') {
+      return {
+        memberCount: singleTypeTotals.memberCount,
+        billCount: singleTypeTotals.billCount,
+        totalTagihan: singleTypeTotals.totalBunga,
+        totalDiterima: singleTypeTotals.totalDibayar,
+        totalTunggakan: singleTypeTotals.totalSisa,
+      };
+    }
     const totalTagihan = allBillsInPeriod.reduce((a, b) => a + b.nominalBunga, 0);
     const totalDiterima = allBillsInPeriod.reduce((a, b) => a + b.bungaDibayar, 0);
     const totalTunggakan = allBillsInPeriod.reduce((a, b) => a + b.sisaBunga, 0);
@@ -199,7 +232,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
       totalDiterima,
       totalTunggakan,
     };
-  }, [allBillsInPeriod, combinedRows.length]);
+  }, [typeFilter, singleTypeTotals, allBillsInPeriod, combinedRows.length]);
 
   const activeWajib = useMemo(
     () => data.pinjamanWajib.filter((p) => p.status !== 'LUNAS' && p.sisaPokok > 0),
@@ -382,6 +415,35 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     }
   };
 
+  const handleSaveEditDate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editDateTarget) return;
+    if (!editNewDate) {
+      onNotify('Pilih tanggal pembayaran yang baru.', 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await updateTagihanTanggalBayar({
+        bills: editDateTarget.bills,
+        newDate: editNewDate,
+        syncKasMasuk: editSyncKas,
+        allKasMasuk: data.kasMasuk,
+        allPembayaran: data.pembayaran,
+      });
+      onNotify(
+        res.updatedKas > 0
+          ? `Tanggal pembayaran diperbarui (${res.updatedKas} entri Kas Masuk ikut disinkronkan).`
+          : 'Tanggal pembayaran bunga berhasil diperbarui.',
+      );
+      setEditDateTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memperbarui tanggal pembayaran.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -517,7 +579,13 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
           {/* Summary KPI strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">Total Tagihan Periode</p>
+              <p className="text-xs text-[#56665F]">
+                {typeFilter === 'WAJIB'
+                  ? 'Total Bunga Pinjaman Wajib'
+                  : typeFilter === 'BEBAS'
+                    ? 'Total Bunga Pinjaman Bebas'
+                    : 'Total Tagihan Periode'}
+              </p>
               <p className="mt-1 font-mono text-lg font-semibold text-[#17231E] tabular-nums">
                 {formatRupiah(stats.totalTagihan)}
               </p>
@@ -526,14 +594,26 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
               </p>
             </div>
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">Total Diterima</p>
+              <p className="text-xs text-[#56665F]">
+                {typeFilter === 'WAJIB'
+                  ? 'Diterima (Wajib)'
+                  : typeFilter === 'BEBAS'
+                    ? 'Diterima (Bebas)'
+                    : 'Total Diterima'}
+              </p>
               <p className="mt-1 font-mono text-lg font-semibold text-[#15803D] tabular-nums">
                 {formatRupiah(stats.totalDiterima)}
               </p>
               <p className="text-xs text-[#73837C] mt-0.5">Masuk sebagai pemasukan bunga</p>
             </div>
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">Total Tunggakan</p>
+              <p className="text-xs text-[#56665F]">
+                {typeFilter === 'WAJIB'
+                  ? 'Tunggakan (Wajib)'
+                  : typeFilter === 'BEBAS'
+                    ? 'Tunggakan (Bebas)'
+                    : 'Total Tunggakan'}
+              </p>
               <p className="mt-1 font-mono text-lg font-semibold text-[#B91C1C] tabular-nums">
                 {formatRupiah(stats.totalTunggakan)}
               </p>
@@ -650,22 +730,45 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                             </td>
                             {isAdmin && (
                               <td className="px-4 py-3 text-right whitespace-nowrap">
-                                {row.totalSisa > 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setPayDate(getTodayISO());
-                                      setConfirmPayCombined(row);
-                                    }}
-                                    className="px-3 py-1.5 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
-                                  >
-                                    Lunas ({formatRupiah(row.totalSisa)})
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-[#15803D] font-medium">
-                                    Selesai
-                                  </span>
-                                )}
+                                <div className="inline-flex items-center gap-1.5">
+                                  {row.totalSisa > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPayDate(getTodayISO());
+                                        setConfirmPayCombined(row);
+                                      }}
+                                      className="px-3 py-1.5 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
+                                    >
+                                      Lunas ({formatRupiah(row.totalSisa)})
+                                    </button>
+                                  ) : (
+                                    <span className="text-[11px] text-[#15803D] font-medium mr-1">
+                                      Selesai
+                                    </span>
+                                  )}
+                                  {row.totalDibayar > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const paidBills = row.bills.filter(
+                                          (b) => b.bungaDibayar > 0 || Boolean(b.tanggalBayar),
+                                        );
+                                        setEditNewDate(row.latestPayDate || getTodayISO());
+                                        setEditSyncKas(true);
+                                        setEditDateTarget({
+                                          label: `${row.anggotaNama} (${row.kodeList.join(' + ')})`,
+                                          oldDate: row.latestPayDate,
+                                          bills: paidBills,
+                                        });
+                                      }}
+                                      className="p-1.5 text-[#56665F] hover:text-[#0E3B2E] rounded hover:bg-[#EEF5F1] cursor-pointer"
+                                      title="Edit tanggal pembayaran"
+                                    >
+                                      <Pencil className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             )}
                           </tr>
@@ -788,6 +891,24 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                                   ) : (
                                     <span className="text-[11px] text-[#73837C] mr-1">Selesai</span>
                                   )}
+                                  {(t.bungaDibayar > 0 || Boolean(t.tanggalBayar)) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditNewDate(t.tanggalBayar || getTodayISO());
+                                        setEditSyncKas(true);
+                                        setEditDateTarget({
+                                          label: `${t.anggotaNama} (${t.kodePinjaman})`,
+                                          oldDate: t.tanggalBayar,
+                                          bills: [t],
+                                        });
+                                      }}
+                                      className="p-1 text-[#56665F] hover:text-[#0E3B2E] rounded hover:bg-[#EEF5F1] cursor-pointer"
+                                      title="Edit tanggal pembayaran"
+                                    >
+                                      <Pencil className="w-4 h-4" />
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteBill(t)}
@@ -804,6 +925,30 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                       })
                     )}
                   </tbody>
+                  {singleTypeBills.length > 0 && (
+                    <tfoot>
+                      <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
+                        <td colSpan={3} className="px-4 py-3 text-right">
+                          {typeFilter === 'WAJIB'
+                            ? 'TOTAL PINJAMAN WAJIB'
+                            : 'TOTAL PINJAMAN BEBAS'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#17231E]">
+                          {formatRupiah(singleTypeTotals.totalDasarPokok)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#967326]">
+                          {formatRupiah(singleTypeTotals.totalBunga)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#15803D]">
+                          {formatRupiah(singleTypeTotals.totalDibayar)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#B91C1C]">
+                          {formatRupiah(singleTypeTotals.totalSisa)}
+                        </td>
+                        <td colSpan={isAdmin ? 3 : 2} />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>
@@ -1023,6 +1168,79 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
         onConfirm={handleDeleteBill}
         onClose={() => setConfirmDeleteBill(null)}
       />
+
+      {/* Modal Edit Tanggal Pembayaran Bunga */}
+      {editDateTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="w-full max-w-md bg-white border border-[#E0E5DF] rounded-xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#0E3B2E] text-white">
+              <h3 className="font-display text-xl font-bold">Edit Tanggal Pembayaran</h3>
+              <button
+                type="button"
+                onClick={() => setEditDateTarget(null)}
+                className="text-white/80 hover:text-white p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditDate} className="p-6 space-y-4 text-sm">
+              <div className="rounded-lg bg-[#F6F8F5] border border-[#E0E5DF] px-3.5 py-2.5 text-xs space-y-1">
+                <p className="font-semibold text-[#17231E]">{editDateTarget.label}</p>
+                <p className="text-[#56665F]">
+                  Periode: <strong>{selectedPeriod?.namaPeriode}</strong>
+                </p>
+                <p className="text-[#56665F]">
+                  Tanggal sebelumnya:{' '}
+                  <strong className="tabular-nums">
+                    {formatTanggal(editDateTarget.oldDate)}
+                  </strong>
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#17231E] mb-1">
+                  Tanggal Pembayaran Baru
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editNewDate}
+                  onChange={(e) => setEditNewDate(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
+                />
+              </div>
+              <label className="flex items-start gap-2.5 text-xs text-[#56665F] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editSyncKas}
+                  onChange={(e) => setEditSyncKas(e.target.checked)}
+                  className="mt-0.5 rounded border-[#CFD8D0] text-[#0E3B2E] focus:ring-[#0E3B2E]"
+                />
+                <span>
+                  Ikut perbarui tanggal pada catatan <strong>Kas Masuk</strong> &amp;{' '}
+                  <strong>Riwayat Pembayaran</strong> yang sesuai agar Laporan Keuangan tetap
+                  akurat.
+                </span>
+              </label>
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-[#E0E5DF]">
+                <button
+                  type="button"
+                  onClick={() => setEditDateTarget(null)}
+                  className="px-4 py-2 text-sm font-medium border border-[#D4DCD4] rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 text-sm font-semibold bg-[#0E3B2E] text-white rounded-lg hover:bg-[#14503F] cursor-pointer disabled:opacity-60"
+                >
+                  {busy ? 'Menyimpan...' : 'Simpan Tanggal'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

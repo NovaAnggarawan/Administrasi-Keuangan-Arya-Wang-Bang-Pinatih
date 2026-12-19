@@ -18,6 +18,46 @@ export function calculatePeriodInterest(sisaPokok: number, sukuBungaPersen = 15)
   return Math.round((sisaPokok * sukuBungaPersen) / 100);
 }
 
+/** Menambahkan sejumlah bulan kalender ke tanggal ISO (YYYY-MM-DD) secara aman (clamping akhir bulan). */
+export function addMonthsISO(dateStr: string, months: number): string {
+  if (!dateStr || dateStr.length < 10) return '';
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const targetMonthIndex = m - 1 + months;
+  const targetYear = y + Math.floor(targetMonthIndex / 12);
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTarget = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDayOfTarget);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+export function getLoanStartDate(loan: PinjamanWajib | PinjamanBebas, loanType: LoanType): string {
+  return loanType === 'WAJIB'
+    ? (loan as PinjamanWajib).tanggalMulai || ''
+    : (loan as PinjamanBebas).tanggalPinjam || '';
+}
+
+/**
+ * Pinjaman hanya wajib membayar bunga pada suatu periode jika sudah berjalan
+ * minimal 6 bulan sejak tanggal pinjaman (tanggalMulai / tanggalPinjam).
+ * Contoh: pinjam 2023-01-15 -> baru masuk tagihan mulai periode >= 2023-07-15,
+ * tidak akan muncul pada periode tahun 2020.
+ */
+export function isLoanEligibleForPeriod(
+  loan: PinjamanWajib | PinjamanBebas,
+  loanType: LoanType,
+  tanggalRahina: string,
+  minMonths = 6,
+): boolean {
+  if (!tanggalRahina || tanggalRahina.length < 10) return true;
+  const startDate = getLoanStartDate(loan, loanType);
+  if (!startDate || startDate.length < 10) return true;
+  const firstDueDate = addMonthsISO(startDate, minMonths);
+  if (!firstDueDate) return true;
+  return tanggalRahina.slice(0, 10) >= firstDueDate;
+}
+
+
 export interface LoanBalanceBreakdown {
   loanId: string;
   loanType: LoanType;

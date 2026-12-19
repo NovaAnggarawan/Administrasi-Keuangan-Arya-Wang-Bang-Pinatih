@@ -8,6 +8,7 @@ import {
 import { deleteAnggota, saveAnggota } from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import {
+  compareMemberCode,
   formatRupiah,
   formatTanggal,
   generateNextMemberNumber,
@@ -42,7 +43,7 @@ export function AnggotaView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...data.anggota]
-      .sort((a, b) => a.nomorAnggota.localeCompare(b.nomorAnggota))
+      .sort((a, b) => compareMemberCode(a.nomorAnggota, b.nomorAnggota, a.nama, b.nama))
       .filter(
         (a) =>
           !q ||

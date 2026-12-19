@@ -10,6 +10,7 @@ import {
 } from '../../types';
 import {
   createPeriodeAndGenerateBills,
+  deleteMultipleTagihanBunga,
   deletePeriodeAndBills,
   deleteTagihanBunga,
   generateMissingBillsForPeriod,
@@ -19,7 +20,8 @@ import {
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
 import { exportPeriodeBungaPDF } from '../../utils/export';
-import { formatRupiah, formatTanggal, getTodayISO } from '../../utils/format';
+import { isLoanEligibleForPeriod } from '../../utils/finance';
+import { compareMemberCode, formatRupiah, formatTanggal, getTodayISO } from '../../utils/format';
 
 interface PeriodeViewProps {
   data: AppDataState;
@@ -34,6 +36,7 @@ interface PeriodeViewProps {
 
 interface CombinedMemberRow {
   anggotaId: string;
+  nomorAnggota: string;
   anggotaNama: string;
   bills: TagihanBunga[];
   kodeList: string[];
@@ -73,19 +76,67 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
   const [periodeKe, setPeriodeKe] = useState('1');
   const [catatan, setCatatan] = useState('');
 
-  const allBillsInPeriod = useMemo(() => {
-    if (!selectedPeriod) return [];
-    return data.tagihan
-      .filter((t) => t.periodeId === selectedPeriod.id)
-      .sort((a, b) => a.anggotaNama.localeCompare(b.anggotaNama));
-  }, [data.tagihan, selectedPeriod]);
+  const memberCodeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of data.anggota) {
+      map.set(a.id, a.nomorAnggota || '');
+    }
+    return map;
+  }, [data.anggota]);
 
-  // Mode "Semua Jenis" -> GABUNGKAN Pinjaman Wajib + Pinjaman Bebas per anggota!
+  const wajibMap = useMemo(
+    () => new Map(data.pinjamanWajib.map((p) => [p.id, p])),
+    [data.pinjamanWajib],
+  );
+  const bebasMap = useMemo(
+    () => new Map(data.pinjamanBebas.map((p) => [p.id, p])),
+    [data.pinjamanBebas],
+  );
+
+  // Pisahkan tagihan yang valid vs tagihan lama yang belum memenuhi masa 6 bulan (dan belum dibayar)
+  const { allBillsInPeriod, ineligibleUnpaidBills } = useMemo(() => {
+    if (!selectedPeriod) {
+      return { allBillsInPeriod: [] as TagihanBunga[], ineligibleUnpaidBills: [] as TagihanBunga[] };
+    }
+    const raw = data.tagihan.filter((t) => t.periodeId === selectedPeriod.id);
+    const valid: TagihanBunga[] = [];
+    const invalid: TagihanBunga[] = [];
+
+    for (const t of raw) {
+      const loan =
+        t.loanType === 'WAJIB' ? wajibMap.get(t.loanId) : bebasMap.get(t.loanId);
+      const isEligible = loan
+        ? isLoanEligibleForPeriod(loan, t.loanType, selectedPeriod.tanggalRahina, 6)
+        : true;
+      // Jangan sembunyikan tagihan yang sudah memiliki pembayaran agar tetap sinkron dengan Kas Masuk
+      if (!isEligible && t.bungaDibayar === 0) {
+        invalid.push(t);
+      } else {
+        valid.push(t);
+      }
+    }
+
+    valid.sort((a, b) => {
+      const cmp = compareMemberCode(
+        memberCodeMap.get(a.anggotaId),
+        memberCodeMap.get(b.anggotaId),
+        a.anggotaNama,
+        b.anggotaNama,
+      );
+      if (cmp !== 0) return cmp;
+      return a.kodePinjaman.localeCompare(b.kodePinjaman, 'id', { numeric: true });
+    });
+
+    return { allBillsInPeriod: valid, ineligibleUnpaidBills: invalid };
+  }, [data.tagihan, selectedPeriod, wajibMap, bebasMap, memberCodeMap]);
+
+  // Mode "Semua Jenis" -> GABUNGKAN Pinjaman Wajib + Pinjaman Bebas per anggota, urut sesuai kode Data Anggota!
   const combinedRows = useMemo<CombinedMemberRow[]>(() => {
     const map = new Map<string, CombinedMemberRow>();
     for (const t of allBillsInPeriod) {
       const existing = map.get(t.anggotaId) || {
         anggotaId: t.anggotaId,
+        nomorAnggota: memberCodeMap.get(t.anggotaId) || '',
         anggotaNama: t.anggotaNama,
         bills: [],
         kodeList: [],
@@ -127,8 +178,10 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
               ? ('CICILAN' as const)
               : ('BELUM_BAYAR' as const),
       }))
-      .sort((a, b) => a.anggotaNama.localeCompare(b.anggotaNama));
-  }, [allBillsInPeriod]);
+      .sort((a, b) =>
+        compareMemberCode(a.nomorAnggota, b.nomorAnggota, a.anggotaNama, b.anggotaNama),
+      );
+  }, [allBillsInPeriod, memberCodeMap]);
 
   const singleTypeBills = useMemo(() => {
     if (typeFilter === 'ALL') return [];
@@ -156,6 +209,30 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     () => data.pinjamanBebas.filter((p) => p.status !== 'LUNAS' && p.sisaPokok > 0),
     [data.pinjamanBebas],
   );
+
+  const eligibleWajibForModal = useMemo(
+    () => activeWajib.filter((p) => isLoanEligibleForPeriod(p, 'WAJIB', tanggalRahina, 6)),
+    [activeWajib, tanggalRahina],
+  );
+  const eligibleBebasForModal = useMemo(
+    () => activeBebas.filter((p) => isLoanEligibleForPeriod(p, 'BEBAS', tanggalRahina, 6)),
+    [activeBebas, tanggalRahina],
+  );
+  const skippedLoansForModal =
+    activeWajib.length - eligibleWajibForModal.length + (activeBebas.length - eligibleBebasForModal.length);
+
+  const handleCleanupIneligibleBills = async () => {
+    if (ineligibleUnpaidBills.length === 0) return;
+    setBusy(true);
+    try {
+      const removed = await deleteMultipleTagihanBunga(ineligibleUnpaidBills);
+      onNotify(`${removed} tagihan yang belum mencapai 6 bulan pada periode ini berhasil dibersihkan.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal membersihkan tagihan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCreatePeriod = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -418,6 +495,25 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             )}
           </div>
 
+          {isAdmin && ineligibleUnpaidBills.length > 0 && (
+            <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#92400E]">
+              <span>
+                Ditemukan <strong>{ineligibleUnpaidBills.length} tagihan belum dibayar</strong> yang
+                tanggal pinjamannya belum berjalan 6 bulan pada periode{' '}
+                <strong>{formatTanggal(selectedPeriod?.tanggalRahina)}</strong>. Tagihan tersebut
+                sudah disembunyikan dari tabel dan PDF.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleCleanupIneligibleBills}
+                className="px-3 py-1.5 rounded-lg bg-[#92400E] text-white font-medium hover:bg-[#78350F] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Bersihkan Tagihan
+              </button>
+            </div>
+          )}
+
           {/* Summary KPI strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
@@ -527,6 +623,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                                 {row.anggotaNama}
                               </p>
                               <p className="font-mono text-[11px] text-[#73837C]">
+                                {row.nomorAnggota ? `${row.nomorAnggota} · ` : ''}
                                 {row.kodeList.join(' + ')}
                               </p>
                             </td>
@@ -648,8 +745,13 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                             <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
                               {idx + 1}
                             </td>
-                            <td className="px-4 py-3 text-xs font-medium text-[#17231E] whitespace-nowrap">
-                              {t.anggotaNama}
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <p className="text-xs font-medium text-[#17231E]">{t.anggotaNama}</p>
+                              {memberCodeMap.get(t.anggotaId) && (
+                                <p className="font-mono text-[11px] text-[#73837C]">
+                                  {memberCodeMap.get(t.anggotaId)}
+                                </p>
+                              )}
                             </td>
                             <td className="px-4 py-3 text-xs font-mono text-[#56665F] whitespace-nowrap">
                               {t.kodePinjaman}
@@ -867,10 +969,19 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                   className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm"
                 />
               </div>
-              <div className="p-3 rounded-lg bg-[#F6F8F5] border border-[#E0E5DF] text-xs text-[#17231E]">
-                Akan menghasilkan tagihan bunga <strong>15%</strong> untuk{' '}
-                <strong>{activeWajib.length} pinjaman wajib</strong> dan{' '}
-                <strong>{activeBebas.length} pinjaman bebas</strong> yang masih aktif.
+              <div className="p-3 rounded-lg bg-[#F6F8F5] border border-[#E0E5DF] text-xs text-[#17231E] space-y-1">
+                <p>
+                  Akan menghasilkan tagihan bunga <strong>15%</strong> untuk{' '}
+                  <strong>{eligibleWajibForModal.length} pinjaman wajib</strong> dan{' '}
+                  <strong>{eligibleBebasForModal.length} pinjaman bebas</strong> yang sudah berjalan
+                  minimal <strong>6 bulan</strong> per tanggal rahina.
+                </p>
+                {tanggalRahina && skippedLoansForModal > 0 && (
+                  <p className="text-[11px] text-[#56665F]">
+                    {skippedLoansForModal} pinjaman lain otomatis dilewati karena tanggal pinjaman
+                    setelah atau belum mencapai 6 bulan dari tanggal periode ini.
+                  </p>
+                )}
               </div>
               <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E0E5DF]">
                 <button

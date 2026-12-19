@@ -111,3 +111,25 @@ export function monthLabel(ym: string): string {
   if (!y || !m || m < 1 || m > 12) return ym;
   return `${BULAN_INDO[m - 1]} ${String(y).slice(2)}`;
 }
+
+/**
+ * Mengurutkan anggota berdasarkan kode data anggota (nomorAnggota) secara alami
+ * sehingga sesuai urutan paling tua / urutan pada menu Data Anggota.
+ */
+export function compareMemberCode(
+  codeA?: string,
+  codeB?: string,
+  nameA = '',
+  nameB = '',
+): number {
+  const a = (codeA || '').trim();
+  const b = (codeB || '').trim();
+  if (a && !b) return -1;
+  if (!a && b) return 1;
+  if (a && b) {
+    const cmp = a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+  }
+  return nameA.localeCompare(nameB, 'id', { sensitivity: 'base' });
+}
+

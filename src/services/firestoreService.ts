@@ -35,7 +35,7 @@ import {
   UserProfile,
   UserRole,
 } from '../types';
-import { calculatePeriodInterest } from '../utils/finance';
+import { calculatePeriodInterest, isLoanEligibleForPeriod } from '../utils/finance';
 import { clampStr, getTodayISO, makeId } from '../utils/format';
 
 function requireUid(): string {
@@ -400,6 +400,7 @@ export async function createPeriodeAndGenerateBills(input: {
 
   const generateForLoan = (loan: PinjamanWajib | PinjamanBebas, loanType: LoanType) => {
     if (loan.status === 'LUNAS' || loan.sisaPokok <= 0) return;
+    if (!isLoanEligibleForPeriod(loan, loanType, input.tanggalRahina, 6)) return;
     const alreadyExists = input.existingTagihan.some(
       (t) => t.periodeId === periodeId && t.loanId === loan.id && t.loanType === loanType,
     );
@@ -466,6 +467,7 @@ export async function generateMissingBillsForPeriod(input: {
 
   const generateForLoan = (loan: PinjamanWajib | PinjamanBebas, loanType: LoanType) => {
     if (loan.status === 'LUNAS' || loan.sisaPokok <= 0) return;
+    if (!isLoanEligibleForPeriod(loan, loanType, input.periode.tanggalRahina, 6)) return;
     const alreadyExists = input.existingTagihan.some(
       (t) => t.periodeId === input.periode.id && t.loanId === loan.id && t.loanType === loanType,
     );
@@ -1219,6 +1221,17 @@ export async function deleteTagihanBunga(tagihan: TagihanBunga) {
     await deleteDoc(doc(db, 'tagihan_bunga', tagihan.id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `tagihan_bunga/${tagihan.id}`);
+  }
+}
+
+export async function deleteMultipleTagihanBunga(bills: TagihanBunga[]) {
+  if (bills.length === 0) return 0;
+  try {
+    const refs = bills.map((b) => doc(db, 'tagihan_bunga', b.id));
+    await deleteDocsInChunks(refs);
+    return bills.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'tagihan_bunga');
   }
 }
 

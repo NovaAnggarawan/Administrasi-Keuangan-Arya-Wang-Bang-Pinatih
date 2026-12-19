@@ -52,9 +52,14 @@ export function isLoanEligibleForPeriod(
   if (!tanggalRahina || tanggalRahina.length < 10) return true;
   const startDate = getLoanStartDate(loan, loanType);
   if (!startDate || startDate.length < 10) return true;
-  const firstDueDate = addMonthsISO(startDate, minMonths);
+  const periodDay = tanggalRahina.slice(0, 10);
+  const loanDay = startDate.slice(0, 10);
+  if (minMonths <= 0) {
+    return periodDay > loanDay;
+  }
+  const firstDueDate = addMonthsISO(loanDay, minMonths);
   if (!firstDueDate) return true;
-  return tanggalRahina.slice(0, 10) >= firstDueDate;
+  return periodDay >= firstDueDate;
 }
 
 

@@ -22,6 +22,7 @@ interface KasKeluarViewProps {
 
 export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
   const [search, setSearch] = useState('');
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [katFilter, setKatFilter] = useState<'ALL' | KategoriKasKeluar>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<KasKeluar | null>(null);
@@ -36,10 +37,19 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
   const [keterangan, setKeterangan] = useState('');
   const [buktiRef, setBuktiRef] = useState('');
 
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    for (const k of data.kasKeluar) {
+      if (k.tanggal && k.tanggal.length >= 4) set.add(k.tanggal.slice(0, 4));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [data.kasKeluar]);
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...data.kasKeluar]
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+      .filter((k) => (yearFilter === 'ALL' ? true : k.tanggal.startsWith(yearFilter)))
       .filter((k) => (katFilter === 'ALL' ? true : k.kategori === katFilter))
       .filter(
         (k) =>
@@ -48,11 +58,21 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
           k.keterangan.toLowerCase().includes(q) ||
           k.buktiRef.toLowerCase().includes(q),
       );
-  }, [data.kasKeluar, katFilter, search]);
+  }, [data.kasKeluar, yearFilter, katFilter, search]);
 
   const totalKeluar = useMemo(
-    () => data.kasKeluar.filter((k) => !k.dibatalkan).reduce((a, b) => a + b.jumlah, 0),
-    [data.kasKeluar],
+    () =>
+      data.kasKeluar
+        .filter(
+          (k) => !k.dibatalkan && (yearFilter === 'ALL' ? true : k.tanggal.startsWith(yearFilter)),
+        )
+        .reduce((a, b) => a + b.jumlah, 0),
+    [data.kasKeluar, yearFilter],
+  );
+
+  const filteredActiveTotal = useMemo(
+    () => rows.filter((k) => !k.dibatalkan).reduce((a, b) => a + b.jumlah, 0),
+    [rows],
   );
 
   const openAdd = () => {
@@ -138,7 +158,9 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
     <div className="space-y-5">
       <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs text-[#56665F]">Total Pengeluaran Aktif</p>
+          <p className="text-xs text-[#56665F]">
+            Total Pengeluaran Aktif{yearFilter !== 'ALL' ? ` (Tahun ${yearFilter})` : ''}
+          </p>
           <p className="mt-0.5 font-mono text-2xl font-semibold text-[#B91C1C] tabular-nums">
             {formatRupiah(totalKeluar)}
           </p>
@@ -166,6 +188,19 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
             className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
           />
         </div>
+        <select
+          value={yearFilter}
+          onChange={(e) => setYearFilter(e.target.value)}
+          aria-label="Filter tahun kas keluar"
+          className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm font-medium"
+        >
+          <option value="ALL">Semua Tahun</option>
+          {availableYears.map((y) => (
+            <option key={y} value={y}>
+              Tahun {y}
+            </option>
+          ))}
+        </select>
         <select
           value={katFilter}
           onChange={(e) => setKatFilter(e.target.value as 'ALL' | KategoriKasKeluar)}
@@ -266,6 +301,19 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
                 ))
               )}
             </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
+                  <td colSpan={5} className="px-4 py-3 text-right">
+                    TOTAL KAS KELUAR{yearFilter !== 'ALL' ? ` TAHUN ${yearFilter}` : ''}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-[#B91C1C] whitespace-nowrap">
+                    {formatRupiah(filteredActiveTotal)}
+                  </td>
+                  {isAdmin && <td />}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>

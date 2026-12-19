@@ -88,9 +88,20 @@ export function generateNextMemberNumber(existingNumbers: string[]): string {
   return `AWBP-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
-export function generateLoanCode(prefix: 'PW' | 'PB', existingCount: number): string {
+export function generateLoanCode(prefix: 'PW' | 'PB', existing: number | string[]): string {
   const year = new Date().getFullYear();
-  return `${prefix}-${year}-${String(existingCount + 1).padStart(3, '0')}`;
+  if (typeof existing === 'number') {
+    return `${prefix}-${year}-${String(existing + 1).padStart(3, '0')}`;
+  }
+  let maxNum = 0;
+  for (const code of existing) {
+    const match = (code || '').match(/(\d+)$/);
+    if (match) {
+      const parsed = parseInt(match[1], 10);
+      if (parsed > maxNum) maxNum = parsed;
+    }
+  }
+  return `${prefix}-${year}-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
 export function clampStr(val: string, maxLen: number): string {

@@ -138,8 +138,11 @@
     overflow: visible !important;
   }
   .overflow-x-auto > table > thead,
-  .overflow-x-auto > table > tfoot {
+  .overflow-x-auto > table > tfoot,
+  .overflow-x-auto th,
+  .overflow-x-auto td {
     position: static !important;
+    box-shadow: none !important;
   }
   .no-print {
     display: none !important;

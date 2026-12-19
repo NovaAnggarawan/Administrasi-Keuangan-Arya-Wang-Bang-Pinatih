@@ -83,6 +83,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
   const [tahun, setTahun] = useState(String(new Date().getFullYear()));
   const [periodeKe, setPeriodeKe] = useState('1');
   const [catatan, setCatatan] = useState('');
+  const [minMonths, setMinMonths] = useState<number>(6);
 
   const memberCodeMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -113,11 +114,12 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     for (const t of raw) {
       const loan =
         t.loanType === 'WAJIB' ? wajibMap.get(t.loanId) : bebasMap.get(t.loanId);
-      const isEligible = loan
-        ? isLoanEligibleForPeriod(loan, t.loanType, selectedPeriod.tanggalRahina, 6)
-        : true;
+      // Selalu blokir pinjaman yang tanggalnya pada/setelah tanggal periode (mis. pinjam 2023 di periode 2020)
+      const isAfterPeriod = loan
+        ? !isLoanEligibleForPeriod(loan, t.loanType, selectedPeriod.tanggalRahina, 0)
+        : false;
       // Jangan sembunyikan tagihan yang sudah memiliki pembayaran agar tetap sinkron dengan Kas Masuk
-      if (!isEligible && t.bungaDibayar === 0) {
+      if (isAfterPeriod && t.bungaDibayar === 0) {
         invalid.push(t);
       } else {
         valid.push(t);
@@ -244,15 +246,62 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
   );
 
   const eligibleWajibForModal = useMemo(
-    () => activeWajib.filter((p) => isLoanEligibleForPeriod(p, 'WAJIB', tanggalRahina, 6)),
-    [activeWajib, tanggalRahina],
+    () => activeWajib.filter((p) => isLoanEligibleForPeriod(p, 'WAJIB', tanggalRahina, minMonths)),
+    [activeWajib, tanggalRahina, minMonths],
   );
   const eligibleBebasForModal = useMemo(
-    () => activeBebas.filter((p) => isLoanEligibleForPeriod(p, 'BEBAS', tanggalRahina, 6)),
-    [activeBebas, tanggalRahina],
+    () => activeBebas.filter((p) => isLoanEligibleForPeriod(p, 'BEBAS', tanggalRahina, minMonths)),
+    [activeBebas, tanggalRahina, minMonths],
   );
   const skippedLoansForModal =
     activeWajib.length - eligibleWajibForModal.length + (activeBebas.length - eligibleBebasForModal.length);
+
+  // Pinjaman aktif yang dipinjam SEBELUM tanggal periode namun belum masuk tagihan (karena < 6 bulan atau belum disinkronkan)
+  const unbilledLoansBeforePeriod = useMemo(() => {
+    if (!selectedPeriod) return [] as Array<{ loanType: LoanType; nama: string; kode: string }>;
+    const existingKeys = new Set(
+      data.tagihan
+        .filter((t) => t.periodeId === selectedPeriod.id)
+        .map((t) => `${t.loanType}:${t.loanId}`),
+    );
+    const list: Array<{ loanType: LoanType; nama: string; kode: string }> = [];
+    for (const w of activeWajib) {
+      if (existingKeys.has(`WAJIB:${w.id}`)) continue;
+      if (isLoanEligibleForPeriod(w, 'WAJIB', selectedPeriod.tanggalRahina, 0)) {
+        list.push({ loanType: 'WAJIB', nama: w.anggotaNama, kode: w.kodePinjaman });
+      }
+    }
+    for (const b of activeBebas) {
+      if (existingKeys.has(`BEBAS:${b.id}`)) continue;
+      if (isLoanEligibleForPeriod(b, 'BEBAS', selectedPeriod.tanggalRahina, 0)) {
+        list.push({ loanType: 'BEBAS', nama: b.anggotaNama, kode: b.kodePinjaman });
+      }
+    }
+    return list;
+  }, [selectedPeriod, data.tagihan, activeWajib, activeBebas]);
+
+  const handleIncludeAllBeforePeriod = async () => {
+    if (!selectedPeriod) return;
+    setBusy(true);
+    try {
+      const added = await generateMissingBillsForPeriod({
+        periode: selectedPeriod,
+        activeWajib,
+        activeBebas,
+        existingTagihan: data.tagihan,
+        minMonths: 0,
+      });
+      if (added === 0) {
+        onNotify('Tidak ada pinjaman tambahan sebelum tanggal periode ini.');
+      } else {
+        onNotify(`${added} tagihan pinjaman aktif sebelum tanggal periode berhasil ditambahkan.`);
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menambahkan tagihan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCleanupIneligibleBills = async () => {
     if (ineligibleUnpaidBills.length === 0) return;
@@ -287,6 +336,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
         activeWajib,
         activeBebas,
         existingTagihan: data.tagihan,
+        minMonths,
       });
       setSelectedId(res.periodeId);
       setModalOpen(false);
@@ -561,7 +611,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#92400E]">
               <span>
                 Ditemukan <strong>{ineligibleUnpaidBills.length} tagihan belum dibayar</strong> yang
-                tanggal pinjamannya belum berjalan 6 bulan pada periode{' '}
+                tanggal pinjamannya pada atau setelah tanggal periode{' '}
                 <strong>{formatTanggal(selectedPeriod?.tanggalRahina)}</strong>. Tagihan tersebut
                 sudah disembunyikan dari tabel dan PDF.
               </span>
@@ -572,6 +622,30 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                 className="px-3 py-1.5 rounded-lg bg-[#92400E] text-white font-medium hover:bg-[#78350F] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
               >
                 Bersihkan Tagihan
+              </button>
+            </div>
+          )}
+
+          {isAdmin && selectedPeriod && unbilledLoansBeforePeriod.length > 0 && (
+            <div className="bg-[#EEF5F1] border border-[#C7DCD0] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#0E3B2E]">
+              <span>
+                Ada <strong>{unbilledLoansBeforePeriod.length} pinjaman aktif</strong> yang
+                dipinjam sebelum <strong>{formatTanggal(selectedPeriod.tanggalRahina)}</strong>{' '}
+                namun belum masuk tagihan periode ini (
+                {unbilledLoansBeforePeriod
+                  .slice(0, 3)
+                  .map((l) => l.nama)
+                  .join(', ')}
+                {unbilledLoansBeforePeriod.length > 3 ? ', dll.' : ''}). Pinjaman baru &lt; 6 bulan
+                dilewati otomatis, tetapi Anda dapat memasukkannya jika sudah waktunya ditagih.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleIncludeAllBeforePeriod}
+                className="px-3 py-1.5 rounded-lg bg-[#0E3B2E] text-white font-medium hover:bg-[#14503F] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Masukkan Juga ({unbilledLoansBeforePeriod.length})
               </button>
             </div>
           )}
@@ -659,8 +733,12 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
-                      <th className="px-4 py-3 font-medium">No</th>
-                      <th className="px-4 py-3 font-medium">Nama Anggota</th>
+                      <th className="sticky left-0 z-20 bg-[#F6F8F5] w-[44px] min-w-[44px] max-w-[44px] px-3 py-3 font-medium text-center">
+                        No
+                      </th>
+                      <th className="sticky left-[44px] z-20 bg-[#F6F8F5] max-w-[160px] sm:max-w-none px-3.5 py-3 font-medium border-r border-[#E0E5DF] shadow-[2px_0_4px_-2px_rgba(14,59,46,0.12)]">
+                        Nama Anggota
+                      </th>
                       <th className="px-4 py-3 font-medium text-right">Bunga Wajib (15%)</th>
                       <th className="px-4 py-3 font-medium text-right">Bunga Bebas (15%)</th>
                       <th className="px-4 py-3 font-medium text-right">Total Tagihan</th>
@@ -694,15 +772,15 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                               : 'text-[#B91C1C]';
 
                         return (
-                          <tr key={row.anggotaId} className="hover:bg-[#FAFBFA]">
-                            <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
+                          <tr key={row.anggotaId} className="group hover:bg-[#FAFBFA]">
+                            <td className="sticky left-0 z-[5] bg-white group-hover:bg-[#FAFBFA] w-[44px] min-w-[44px] max-w-[44px] px-3 py-3 text-xs text-[#56665F] tabular-nums text-center">
                               {idx + 1}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <p className="text-xs font-semibold text-[#17231E]">
+                            <td className="sticky left-[44px] z-[5] bg-white group-hover:bg-[#FAFBFA] max-w-[160px] sm:max-w-none px-3.5 py-3 border-r border-[#E0E5DF] shadow-[2px_0_4px_-2px_rgba(14,59,46,0.10)]">
+                              <p className="text-xs font-semibold text-[#17231E] truncate sm:whitespace-nowrap">
                                 {row.anggotaNama}
                               </p>
-                              <p className="font-mono text-[11px] text-[#73837C]">
+                              <p className="font-mono text-[11px] text-[#73837C] truncate sm:whitespace-nowrap">
                                 {row.nomorAnggota ? `${row.nomorAnggota} · ` : ''}
                                 {row.kodeList.join(' + ')}
                               </p>
@@ -805,8 +883,12 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
-                      <th className="px-4 py-3 font-medium">No</th>
-                      <th className="px-4 py-3 font-medium">Nama Anggota</th>
+                      <th className="sticky left-0 z-20 bg-[#F6F8F5] w-[44px] min-w-[44px] max-w-[44px] px-3 py-3 font-medium text-center">
+                        No
+                      </th>
+                      <th className="sticky left-[44px] z-20 bg-[#F6F8F5] max-w-[160px] sm:max-w-none px-3.5 py-3 font-medium border-r border-[#E0E5DF] shadow-[2px_0_4px_-2px_rgba(14,59,46,0.12)]">
+                        Nama Anggota
+                      </th>
                       <th className="px-4 py-3 font-medium">Kode</th>
                       <th className="px-4 py-3 font-medium text-right">Dasar Sisa Pokok</th>
                       <th className="px-4 py-3 font-medium text-right">Bunga 15%</th>
@@ -844,14 +926,16 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                               : 'text-[#B91C1C]';
 
                         return (
-                          <tr key={t.id} className="hover:bg-[#FAFBFA]">
-                            <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
+                          <tr key={t.id} className="group hover:bg-[#FAFBFA]">
+                            <td className="sticky left-0 z-[5] bg-white group-hover:bg-[#FAFBFA] w-[44px] min-w-[44px] max-w-[44px] px-3 py-3 text-xs text-[#56665F] tabular-nums text-center">
                               {idx + 1}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <p className="text-xs font-medium text-[#17231E]">{t.anggotaNama}</p>
+                            <td className="sticky left-[44px] z-[5] bg-white group-hover:bg-[#FAFBFA] max-w-[160px] sm:max-w-none px-3.5 py-3 border-r border-[#E0E5DF] shadow-[2px_0_4px_-2px_rgba(14,59,46,0.10)]">
+                              <p className="text-xs font-medium text-[#17231E] truncate sm:whitespace-nowrap">
+                                {t.anggotaNama}
+                              </p>
                               {memberCodeMap.get(t.anggotaId) && (
-                                <p className="font-mono text-[11px] text-[#73837C]">
+                                <p className="font-mono text-[11px] text-[#73837C] truncate sm:whitespace-nowrap">
                                   {memberCodeMap.get(t.anggotaId)}
                                 </p>
                               )}
@@ -1114,17 +1198,39 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                   className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-[#17231E] mb-1">
+                  Aturan Umur Pinjaman
+                </label>
+                <select
+                  value={minMonths}
+                  onChange={(e) => setMinMonths(Number(e.target.value))}
+                  className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
+                >
+                  <option value={6}>Minimal 6 bulan sebelum periode (Disarankan)</option>
+                  <option value={5}>Minimal 5 bulan (jika Rahina lebih awal)</option>
+                  <option value={0}>Semua pinjaman sebelum tanggal periode</option>
+                </select>
+              </div>
               <div className="p-3 rounded-lg bg-[#F6F8F5] border border-[#E0E5DF] text-xs text-[#17231E] space-y-1">
                 <p>
                   Akan menghasilkan tagihan bunga <strong>15%</strong> untuk{' '}
                   <strong>{eligibleWajibForModal.length} pinjaman wajib</strong> dan{' '}
-                  <strong>{eligibleBebasForModal.length} pinjaman bebas</strong> yang sudah berjalan
-                  minimal <strong>6 bulan</strong> per tanggal rahina.
+                  <strong>{eligibleBebasForModal.length} pinjaman bebas</strong>
+                  {minMonths > 0 ? (
+                    <>
+                      {' '}
+                      yang sudah berjalan minimal <strong>{minMonths} bulan</strong> per tanggal
+                      rahina.
+                    </>
+                  ) : (
+                    <> yang dipinjam sebelum tanggal rahina.</>
+                  )}
                 </p>
                 {tanggalRahina && skippedLoansForModal > 0 && (
                   <p className="text-[11px] text-[#56665F]">
                     {skippedLoansForModal} pinjaman lain otomatis dilewati karena tanggal pinjaman
-                    setelah atau belum mencapai 6 bulan dari tanggal periode ini.
+                    setelah{minMonths > 0 ? ` atau belum mencapai ${minMonths} bulan dari` : ' / sama dengan'} tanggal periode ini.
                   </p>
                 )}
               </div>

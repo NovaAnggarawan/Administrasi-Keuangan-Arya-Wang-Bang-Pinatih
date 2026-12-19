@@ -99,7 +99,10 @@ export function PinjamanWajibView({
     setBusy(true);
     try {
       await createPinjamanWajib({
-        kodePinjaman: generateLoanCode('PW', data.pinjamanWajib.length),
+        kodePinjaman: generateLoanCode(
+          'PW',
+          data.pinjamanWajib.map((p) => p.kodePinjaman),
+        ),
         anggotaId: member.id,
         anggotaNama: member.nama,
         pokokAwal: pokok,

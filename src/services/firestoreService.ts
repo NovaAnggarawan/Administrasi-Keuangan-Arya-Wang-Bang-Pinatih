@@ -376,8 +376,10 @@ export async function createPeriodeAndGenerateBills(input: {
   activeWajib: PinjamanWajib[];
   activeBebas: PinjamanBebas[];
   existingTagihan: TagihanBunga[];
+  minMonths?: number;
 }) {
   const uid = requireUid();
+  const minMonths = typeof input.minMonths === 'number' ? input.minMonths : 6;
   const periodeId = makeId('PER');
   const batch = writeBatch(db);
 
@@ -400,7 +402,7 @@ export async function createPeriodeAndGenerateBills(input: {
 
   const generateForLoan = (loan: PinjamanWajib | PinjamanBebas, loanType: LoanType) => {
     if (loan.status === 'LUNAS' || loan.sisaPokok <= 0) return;
-    if (!isLoanEligibleForPeriod(loan, loanType, input.tanggalRahina, 6)) return;
+    if (!isLoanEligibleForPeriod(loan, loanType, input.tanggalRahina, minMonths)) return;
     const alreadyExists = input.existingTagihan.some(
       (t) => t.periodeId === periodeId && t.loanId === loan.id && t.loanType === loanType,
     );
@@ -460,14 +462,16 @@ export async function generateMissingBillsForPeriod(input: {
   activeWajib: PinjamanWajib[];
   activeBebas: PinjamanBebas[];
   existingTagihan: TagihanBunga[];
+  minMonths?: number;
 }) {
   const uid = requireUid();
+  const minMonths = typeof input.minMonths === 'number' ? input.minMonths : 6;
   const batch = writeBatch(db);
   let countGenerated = 0;
 
   const generateForLoan = (loan: PinjamanWajib | PinjamanBebas, loanType: LoanType) => {
     if (loan.status === 'LUNAS' || loan.sisaPokok <= 0) return;
-    if (!isLoanEligibleForPeriod(loan, loanType, input.periode.tanggalRahina, 6)) return;
+    if (!isLoanEligibleForPeriod(loan, loanType, input.periode.tanggalRahina, minMonths)) return;
     const alreadyExists = input.existingTagihan.some(
       (t) => t.periodeId === input.periode.id && t.loanId === loan.id && t.loanType === loanType,
     );

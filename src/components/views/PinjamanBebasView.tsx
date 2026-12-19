@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
 import { AppDataState, PinjamanBebas } from '../../types';
-import { calculatePeriodInterest, getLoanBreakdown } from '../../utils/finance';
+import { addMonthsISO, calculatePeriodInterest, getLoanBreakdown } from '../../utils/finance';
 import { createPinjamanBebas, deletePinjaman } from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
@@ -27,6 +27,7 @@ export function PinjamanBebasView({
   onOpenPayment,
 }: PinjamanBebasViewProps) {
   const [search, setSearch] = useState('');
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'AKTIF' | 'CICILAN' | 'LUNAS'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PinjamanBebas | null>(null);
@@ -44,9 +45,18 @@ export function PinjamanBebasView({
     [data.periode],
   );
 
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of data.pinjamanBebas) {
+      if (p.tanggalPinjam && p.tanggalPinjam.length >= 4) set.add(p.tanggalPinjam.slice(0, 4));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [data.pinjamanBebas]);
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.pinjamanBebas
+      .filter((p) => (yearFilter === 'ALL' ? true : p.tanggalPinjam.startsWith(yearFilter)))
       .filter((p) => (statusFilter === 'ALL' ? true : p.status === statusFilter))
       .filter(
         (p) =>
@@ -59,7 +69,17 @@ export function PinjamanBebasView({
         const dibayarPokok = loan.pokokAwal - loan.sisaPokok;
         return { loan, bd, dibayarPokok };
       });
-  }, [data.pinjamanBebas, data.tagihan, latestPeriod?.id, search, statusFilter]);
+  }, [data.pinjamanBebas, data.tagihan, latestPeriod?.id, yearFilter, search, statusFilter]);
+
+  const tableTotals = useMemo(
+    () => ({
+      pokokAwal: rows.reduce((a, r) => a + r.loan.pokokAwal, 0),
+      dibayarPokok: rows.reduce((a, r) => a + r.dibayarPokok, 0),
+      sisaPokok: rows.reduce((a, r) => a + r.loan.sisaPokok, 0),
+      tunggakanBunga: rows.reduce((a, r) => a + r.bd.totalBungaBelumBayar, 0),
+    }),
+    [rows],
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +96,10 @@ export function PinjamanBebasView({
     setBusy(true);
     try {
       await createPinjamanBebas({
-        kodePinjaman: generateLoanCode('PB', data.pinjamanBebas.length),
+        kodePinjaman: generateLoanCode(
+          'PB',
+          data.pinjamanBebas.map((p) => p.kodePinjaman),
+        ),
         anggotaId: member.id,
         anggotaNama: member.nama,
         pokokAwal: pokok,
@@ -137,15 +160,30 @@ export function PinjamanBebasView({
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-[#73837C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari peminjam atau kode..."
-            className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
-          />
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-4 h-4 text-[#73837C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari peminjam atau kode..."
+              className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
+            />
+          </div>
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label="Filter tahun pinjaman bebas"
+            className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm font-medium"
+          >
+            <option value="ALL">Semua Tahun</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>
+                Tahun {y}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-[#E9EDE7] rounded-lg self-start">
@@ -249,6 +287,22 @@ export function PinjamanBebasView({
                         >
                           {formatRupiah(bd.totalBungaBelumBayar)}
                         </span>
+                        {loan.status !== 'LUNAS' && bd.totalBungaBelumBayar === 0 && (() => {
+                          const firstDue = addMonthsISO(loan.tanggalPinjam, 6);
+                          const est = calculatePeriodInterest(loan.sisaPokok, loan.sukuBungaPersen);
+                          if (firstDue && firstDue > getTodayISO()) {
+                            return (
+                              <p className="font-sans text-[10px] text-[#73837C] mt-0.5">
+                                Mulai {formatTanggal(firstDue)}
+                              </p>
+                            );
+                          }
+                          return (
+                            <p className="font-sans text-[10px] text-[#B45309] mt-0.5">
+                              Est. {formatRupiah(est)} (belum ditagih)
+                            </p>
+                          );
+                        })()}
                       </td>
                       <td className={`px-4 py-3 text-xs font-semibold whitespace-nowrap ${statusClass}`}>
                         {statusLabel}
@@ -301,6 +355,28 @@ export function PinjamanBebasView({
                 })
               )}
             </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
+                  <td colSpan={3} className="px-4 py-3 text-right">
+                    TOTAL PINJAMAN BEBAS{yearFilter !== 'ALL' ? ` TAHUN ${yearFilter}` : ''}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#17231E]">
+                    {formatRupiah(tableTotals.pokokAwal)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#15803D]">
+                    {formatRupiah(tableTotals.dibayarPokok)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#0E3B2E]">
+                    {formatRupiah(tableTotals.sisaPokok)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#B91C1C]">
+                    {formatRupiah(tableTotals.tunggakanBunga)}
+                  </td>
+                  <td colSpan={isAdmin ? 2 : 1} />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>

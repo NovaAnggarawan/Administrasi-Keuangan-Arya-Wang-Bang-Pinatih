@@ -22,6 +22,7 @@ interface KasMasukViewProps {
 
 export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
   const [search, setSearch] = useState('');
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [katFilter, setKatFilter] = useState<'ALL' | KategoriKasMasuk>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<KasMasuk | null>(null);
@@ -35,10 +36,19 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
   const [jumlah, setJumlah] = useState('');
   const [keterangan, setKeterangan] = useState('');
 
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    for (const k of data.kasMasuk) {
+      if (k.tanggal && k.tanggal.length >= 4) set.add(k.tanggal.slice(0, 4));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [data.kasMasuk]);
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...data.kasMasuk]
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+      .filter((k) => (yearFilter === 'ALL' ? true : k.tanggal.startsWith(yearFilter)))
       .filter((k) => (katFilter === 'ALL' ? true : k.kategori === katFilter))
       .filter(
         (k) =>
@@ -47,10 +57,12 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
           k.anggotaNama.toLowerCase().includes(q) ||
           k.keterangan.toLowerCase().includes(q),
       );
-  }, [data.kasMasuk, katFilter, search]);
+  }, [data.kasMasuk, yearFilter, katFilter, search]);
 
   const totals = useMemo(() => {
-    const active = data.kasMasuk.filter((k) => !k.dibatalkan);
+    const active = data.kasMasuk.filter(
+      (k) => !k.dibatalkan && (yearFilter === 'ALL' ? true : k.tanggal.startsWith(yearFilter)),
+    );
     const bunga = active
       .filter((k) => k.kategori === 'BUNGA_WAJIB' || k.kategori === 'BUNGA_BEBAS')
       .reduce((a, b) => a + b.jumlah, 0);
@@ -61,7 +73,12 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
       .filter((k) => k.kategori === 'IURAN' || k.kategori === 'LAINNYA')
       .reduce((a, b) => a + b.jumlah, 0);
     return { bunga, pokok, lain, total: bunga + pokok + lain };
-  }, [data.kasMasuk]);
+  }, [data.kasMasuk, yearFilter]);
+
+  const filteredActiveTotal = useMemo(
+    () => rows.filter((k) => !k.dibatalkan).reduce((a, b) => a + b.jumlah, 0),
+    [rows],
+  );
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +141,9 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
       {/* Strict separation summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-          <p className="text-xs text-[#56665F]">Total Kas Masuk Aktif</p>
+          <p className="text-xs text-[#56665F]">
+            Total Kas Masuk Aktif{yearFilter !== 'ALL' ? ` (${yearFilter})` : ''}
+          </p>
           <p className="mt-1 font-mono text-lg font-semibold text-[#15803D] tabular-nums">
             {formatRupiah(totals.total)}
           </p>
@@ -163,6 +182,19 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
               className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
             />
           </div>
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label="Filter tahun kas masuk"
+            className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm font-medium"
+          >
+            <option value="ALL">Semua Tahun</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>
+                Tahun {y}
+              </option>
+            ))}
+          </select>
           <select
             value={katFilter}
             onChange={(e) => setKatFilter(e.target.value as 'ALL' | KategoriKasMasuk)}
@@ -273,6 +305,19 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
                 ))
               )}
             </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
+                  <td colSpan={5} className="px-4 py-3 text-right">
+                    TOTAL KAS MASUK{yearFilter !== 'ALL' ? ` TAHUN ${yearFilter}` : ''}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-[#15803D] whitespace-nowrap">
+                    {formatRupiah(filteredActiveTotal)}
+                  </td>
+                  {isAdmin && <td />}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>

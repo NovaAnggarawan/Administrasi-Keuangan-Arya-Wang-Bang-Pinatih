@@ -42,10 +42,6 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  .overflow-x-auto {
-    -webkit-overflow-scrolling: touch;
-  }
-
   @media (max-width: 640px) {
     input:not([type='checkbox']):not([type='radio']),
     select,
@@ -63,15 +59,87 @@
   }
 }
 
+/* Kunci tinggi area tabel agar garis scroll horizontal bawah selalu terlihat di layar */
+.overflow-x-auto {
+  overflow: auto;
+  max-height: calc(100dvh - 14.5rem);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #6F857A #E8EEE9;
+}
+
+@media (max-width: 640px) {
+  .overflow-x-auto {
+    max-height: calc(100dvh - 12rem);
+  }
+}
+
+.overflow-x-auto::-webkit-scrollbar {
+  height: 11px;
+  width: 9px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-track {
+  background: #E8EEE9;
+  border-radius: 9999px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb {
+  background: #6F857A;
+  border-radius: 9999px;
+  border: 2px solid #E8EEE9;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+  background: #0E3B2E;
+}
+
+.overflow-x-auto::-webkit-scrollbar-corner {
+  background: #E8EEE9;
+}
+
+.overflow-x-auto > table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.overflow-x-auto > table > thead > tr {
+  box-shadow: 0 1px 0 #E0E5DF;
+}
+
+.overflow-x-auto > table > tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+}
+
+.overflow-x-auto > table > tfoot > tr {
+  box-shadow: 0 -1px 0 #D4E0D8;
+}
+
 /* Custom print stylesheet for clean A4 financial reports */
 @media print {
   @page {
     size: A4 portrait;
     margin: 14mm 14mm 16mm 14mm;
   }
+  html,
   body {
+    height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #111827 !important;
+  }
+  .overflow-x-auto {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .overflow-x-auto > table > thead,
+  .overflow-x-auto > table > tfoot {
+    position: static !important;
   }
   .no-print {
     display: none !important;
@@ -98,3 +166,4 @@
     display: table-header-group;
   }
 }
+

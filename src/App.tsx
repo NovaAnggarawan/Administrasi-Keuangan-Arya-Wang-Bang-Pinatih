@@ -317,7 +317,7 @@ function MainApp() {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeMenu) || NAV_ITEMS[0];
 
   return (
-    <div className="min-h-[100dvh] flex bg-[#F6F8F5] text-[#17231E] overflow-x-clip">
+    <div className="h-[100dvh] flex bg-[#F6F8F5] text-[#17231E] overflow-hidden print:h-auto print:overflow-visible">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -407,9 +407,9 @@ function MainApp() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:overflow-visible">
         {/* Top bar (clean 3-zone, phone-safe) */}
-        <header className="no-print sticky top-0 z-20 bg-white border-b border-[#E0E5DF] px-3 sm:px-6 lg:px-8 h-14 sm:h-16 safe-top flex items-center justify-between gap-2 sm:gap-4">
+        <header className="no-print shrink-0 sticky top-0 z-20 bg-white border-b border-[#E0E5DF] px-3 sm:px-6 lg:px-8 h-14 sm:h-16 safe-top flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -434,7 +434,7 @@ function MainApp() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto print:overflow-visible">
           {activeMenu === 'dashboard' && (
             <DashboardView
               data={appData}

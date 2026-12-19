@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Calendar, CheckCircle2, FileDown, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import {
   AppDataState,
   LoanType,
@@ -18,6 +18,7 @@ import {
 } from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
+import { exportPeriodeBungaPDF } from '../../utils/export';
 import { formatRupiah, formatTanggal, getTodayISO } from '../../utils/format';
 
 interface PeriodeViewProps {
@@ -277,12 +278,39 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     }
   };
 
+  const handleDownloadPdf = async () => {
+    if (!selectedPeriod) return;
+    setBusy(true);
+    try {
+      await exportPeriodeBungaPDF({
+        namaOrganisasi: data.pengaturan.namaOrganisasi,
+        subjudul: data.pengaturan.subjudul,
+        namaPeriode: selectedPeriod.namaPeriode,
+        tanggalRahina: selectedPeriod.tanggalRahina,
+        rows: combinedRows.map((row) => ({
+          anggotaNama: row.anggotaNama,
+          bungaWajib: row.bungaWajib,
+          bungaBebas: row.bungaBebas,
+          totalPembayaran: row.totalBunga,
+        })),
+        namaKetua: data.pengaturan.namaKetua,
+        namaBendahara: data.pengaturan.namaBendahara,
+        namaMengetahui: data.pengaturan.namaMengetahui,
+      });
+      onNotify('Daftar Pembayaran Bunga PDF berhasil diunduh.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal membuat file PDF.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="max-w-3xl">
           <h3 className="text-sm font-semibold text-[#0E3B2E]">
-            Periode Pembayaran 6 Bulan — Rahina Anggarkasih Julungwangi
+            Pembayaran Bunga — Rahina Anggarkasih Julungwangi
           </h3>
           <p className="mt-1 text-xs text-[#56665F] leading-relaxed">
             Semua pinjaman (<strong>Wajib &amp; Bebas</strong>) dikenakan bunga{' '}
@@ -344,35 +372,48 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
               ))}
             </div>
 
-            {isAdmin && selectedPeriod && (
+            {selectedPeriod && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={handleSyncMissing}
+                  onClick={handleDownloadPdf}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0E3B2E] text-white rounded-lg hover:bg-[#14503F] disabled:opacity-60 cursor-pointer whitespace-nowrap"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Sinkron Pinjaman Aktif
+                  <FileDown className="w-3.5 h-3.5" />
+                  Download PDF
                 </button>
-                <button
-                  type="button"
-                  onClick={handleToggleStatus}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {selectedPeriod.status === 'AKTIF' ? 'Tandai Selesai' : 'Aktifkan'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeletePeriode(selectedPeriod)}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-lg hover:bg-[#FEE2E2] cursor-pointer whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus Periode
-                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSyncMissing}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Sinkron Pinjaman Aktif
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleStatus}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {selectedPeriod.status === 'AKTIF' ? 'Tandai Selesai' : 'Aktifkan'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeletePeriode(selectedPeriod)}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-lg hover:bg-[#FEE2E2] cursor-pointer whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus Periode
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>

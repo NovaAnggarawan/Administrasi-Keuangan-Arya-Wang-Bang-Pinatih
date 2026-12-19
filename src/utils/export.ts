@@ -1080,3 +1080,240 @@ export async function exportActivityReportPDF(payload: ActivityPdfPayload) {
   const cleanTitle = payload.namaKegiatan.replace(/[^a-zA-Z0-9]+/g, '_');
   doc.save(`Laporan_Kegiatan_${cleanTitle}_${getTodayISO()}.pdf`);
 }
+
+export interface PeriodeBungaPdfRow {
+  anggotaNama: string;
+  bungaWajib: number;
+  bungaBebas: number;
+  totalPembayaran: number;
+}
+
+export interface PeriodeBungaPdfPayload {
+  namaOrganisasi: string;
+  subjudul: string;
+  namaPeriode: string;
+  tanggalRahina: string;
+  rows: PeriodeBungaPdfRow[];
+  namaKetua: string;
+  namaBendahara: string;
+  namaMengetahui: string;
+}
+
+export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
+  const logoDataUrl = await loadLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - 28;
+
+  // Header strip hijau tua & emas
+  doc.setFillColor(14, 59, 46);
+  doc.rect(0, 0, pageWidth, 26, 'F');
+  doc.setFillColor(184, 144, 56);
+  doc.rect(0, 26, pageWidth, 1.4, 'F');
+
+  if (logoDataUrl) {
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(14, 3.5, 19, 19, 2.5, 2.5, 'F');
+    try {
+      doc.addImage(logoDataUrl, 'PNG', 15, 4.5, 17, 17);
+    } catch {
+      // Abaikan jika gagal menyisipkan gambar
+    }
+  }
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.text(pdfText(payload.namaOrganisasi.toUpperCase()), pageWidth / 2 + (logoDataUrl ? 6 : 0), 11, {
+    align: 'center',
+  });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(235, 222, 185);
+  doc.text(pdfText(payload.subjudul), pageWidth / 2 + (logoDataUrl ? 6 : 0), 17.5, {
+    align: 'center',
+  });
+
+  // Judul & informasi periode
+  doc.setTextColor(23, 35, 30);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('Daftar Pembayaran Bunga', 14, 36);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(86, 102, 95);
+  doc.text(pdfText(`Periode: ${payload.namaPeriode}`), 14, 42);
+  doc.text(pdfText(`Tanggal Cetak: ${formatTanggalPanjang(getTodayISO())}`), pageWidth - 14, 42, {
+    align: 'right',
+  });
+  doc.text(
+    pdfText(`Rahina Anggarkasih Julungwangi: ${formatTanggal(payload.tanggalRahina)}`),
+    14,
+    47,
+  );
+
+  const totalBungaWajib = payload.rows.reduce((sum, r) => sum + r.bungaWajib, 0);
+  const totalBungaBebas = payload.rows.reduce((sum, r) => sum + r.bungaBebas, 0);
+  const totalPembayaran = payload.rows.reduce((sum, r) => sum + r.totalPembayaran, 0);
+
+  const bodyRows =
+    payload.rows.length > 0
+      ? payload.rows.map((r, idx) => [
+          { content: String(idx + 1), styles: { halign: 'center' as const } },
+          { content: pdfText(r.anggotaNama), styles: { halign: 'left' as const } },
+          {
+            content: r.bungaWajib > 0 ? pdfText(formatRupiah(r.bungaWajib)) : '-',
+            styles: { halign: 'right' as const },
+          },
+          {
+            content: r.bungaBebas > 0 ? pdfText(formatRupiah(r.bungaBebas)) : '-',
+            styles: { halign: 'right' as const },
+          },
+          {
+            content: pdfText(formatRupiah(r.totalPembayaran)),
+            styles: { halign: 'right' as const, fontStyle: 'bold' as const },
+          },
+        ])
+      : [
+          [
+            {
+              content: 'Belum ada tagihan bunga pada periode ini.',
+              colSpan: 5,
+              styles: {
+                halign: 'center' as const,
+                textColor: [86, 102, 95] as [number, number, number],
+              },
+            },
+          ],
+        ];
+
+  autoTable(doc, {
+    startY: 53,
+    head: [
+      [
+        { content: 'No', styles: { halign: 'center' } },
+        { content: 'Nama Anggota', styles: { halign: 'left' } },
+        { content: 'Bunga Wajib', styles: { halign: 'right' } },
+        { content: 'Bunga Bebas', styles: { halign: 'right' } },
+        { content: 'Total Pembayaran', styles: { halign: 'right' } },
+      ],
+    ],
+    body: bodyRows,
+    foot:
+      payload.rows.length > 0
+        ? [
+            [
+              {
+                content: 'TOTAL',
+                colSpan: 2,
+                styles: {
+                  halign: 'right',
+                  fontStyle: 'bold',
+                  textColor: [14, 59, 46],
+                  fillColor: [242, 246, 242],
+                },
+              },
+              {
+                content: pdfText(formatRupiah(totalBungaWajib)),
+                styles: {
+                  halign: 'right',
+                  fontStyle: 'bold',
+                  textColor: [14, 59, 46],
+                  fillColor: [242, 246, 242],
+                },
+              },
+              {
+                content: pdfText(formatRupiah(totalBungaBebas)),
+                styles: {
+                  halign: 'right',
+                  fontStyle: 'bold',
+                  textColor: [14, 59, 46],
+                  fillColor: [242, 246, 242],
+                },
+              },
+              {
+                content: pdfText(formatRupiah(totalPembayaran)),
+                styles: {
+                  halign: 'right',
+                  fontStyle: 'bold',
+                  textColor: [14, 59, 46],
+                  fillColor: [242, 246, 242],
+                },
+              },
+            ],
+          ]
+        : undefined,
+    showFoot: 'lastPage',
+    theme: 'grid',
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.8,
+      textColor: [23, 35, 30],
+      lineColor: [224, 229, 223],
+      lineWidth: 0.2,
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [14, 59, 46],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8.5,
+    },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      2: { cellWidth: 34, halign: 'right' },
+      3: { cellWidth: 34, halign: 'right' },
+      4: { cellWidth: 36, halign: 'right' },
+    },
+    alternateRowStyles: { fillColor: [250, 251, 249] },
+    margin: { left: 14, right: 14 },
+  });
+
+  const lastY =
+    (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 80;
+
+  // Area tanda tangan (nama dulu baru garis bawah)
+  const sigY = lastY + 14 > 252 ? (doc.addPage(), 28) : lastY + 14;
+  doc.setFontSize(9);
+  doc.setTextColor(23, 35, 30);
+
+  const colW = contentWidth / 3;
+  const signers = [
+    { role: 'Mengetahui,', name: payload.namaMengetahui || '( ............................ )' },
+    { role: 'Ketua / Pengurus,', name: payload.namaKetua || '( ............................ )' },
+    { role: 'Bendahara,', name: payload.namaBendahara || '( ............................ )' },
+  ];
+
+  signers.forEach((sg, i) => {
+    const cx = 14 + colW * i + colW / 2;
+    const nameStr = pdfText(sg.name);
+    doc.setFont('helvetica', 'normal');
+    doc.text(sg.role, cx, sigY, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(nameStr, cx, sigY + 22, { align: 'center' });
+    const halfLineW = Math.max(22, Math.min(colW / 2 - 4, doc.getTextWidth(nameStr) / 2 + 2));
+    doc.setDrawColor(160, 170, 165);
+    doc.line(cx - halfLineW, sigY + 23.6, cx + halfLineW, sigY + 23.6);
+  });
+
+  // Footer halaman
+  const pageCount = doc.getNumberOfPages();
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(120, 130, 125);
+    doc.text(
+      pdfText(`Dicetak pada ${formatTanggal(getTodayISO())} · Keuangan Keluarga Arya Wang Bang Pinatih`),
+      14,
+      290,
+    );
+    doc.text(`Halaman ${p} / ${pageCount}`, pageWidth - 14, 290, { align: 'right' });
+  }
+
+  const cleanName = payload.namaPeriode.replace(/[^a-zA-Z0-9]+/g, '_');
+  doc.save(`Pembayaran_Bunga_${cleanName}_${getTodayISO()}.pdf`);
+}
+

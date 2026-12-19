@@ -67,7 +67,7 @@ const NAV_ITEMS: Array<{ id: MenuId; label: string; icon: typeof LayoutDashboard
   { id: 'anggota', label: 'Data Anggota', icon: Users },
   { id: 'pinjaman_wajib', label: 'Pinjaman Wajib', icon: Wallet },
   { id: 'pinjaman_bebas', label: 'Pinjaman Bebas', icon: HandCoins },
-  { id: 'periode', label: 'Pembayaran 6 Bulan', icon: CalendarDays },
+  { id: 'periode', label: 'Pembayaran Bunga', icon: CalendarDays },
   { id: 'kas_masuk', label: 'Kas Masuk', icon: ArrowDownCircle },
   { id: 'kas_keluar', label: 'Kas Keluar', icon: ArrowUpCircle },
   { id: 'laporan', label: 'Laporan Keuangan', icon: FileText },
@@ -395,7 +395,6 @@ function MainApp() {
               {isAdmin ? 'Admin / Bendahara' : 'Pengurus / Pembaca'}
             </p>
           </div>
-          <PWAInstallButton variant="sidebar" />
           <button
             type="button"
             onClick={() => signOutUser()}

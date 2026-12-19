@@ -52,25 +52,62 @@ export function DashboardView({
     data.kasKeluar.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header row with focal cash balance */}
-      <div className="bg-[#0E3B2E] text-white rounded-xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <div className="bg-[#0E3B2E] text-white rounded-2xl sm:rounded-xl p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-6 shadow-xs">
         <div className="min-w-0">
-          <p className="text-xs text-[#E5CD8A] tracking-wide">
+          <p className="text-[11px] sm:text-xs text-[#E5CD8A] tracking-wide truncate">
             {data.pengaturan.subjudul}
-            {m.activePeriod ? ` · Periode aktif: ${m.activePeriod.namaPeriode}` : ''}
+            {m.activePeriod ? ` · ${m.activePeriod.namaPeriode}` : ''}
           </p>
-          <p className="mt-2 text-xs text-white/70">Total Saldo Kas Saat Ini</p>
-          <p className="mt-1 font-mono text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums">
+          <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-xs text-white/70">Total Saldo Kas Saat Ini</p>
+          <p className="mt-0.5 sm:mt-1 font-mono text-[26px] leading-tight sm:text-4xl font-semibold tracking-tight tabular-nums">
             {formatRupiah(m.saldoKasSaatIni)}
           </p>
-          <p className="mt-2 text-xs text-white/75 tabular-nums">
-            Saldo awal {formatRupiah(m.saldoAwal)} + Kas masuk {formatRupiah(m.totalKasMasuk)} − Kas
-            keluar {formatRupiah(m.totalKasKeluar)}
+          <p className="mt-2 text-[11px] sm:text-xs text-white/75 tabular-nums leading-snug">
+            Awal {formatRupiah(m.saldoAwal)} · Masuk {formatRupiah(m.totalKasMasuk)} · Keluar{' '}
+            {formatRupiah(m.totalKasKeluar)}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        {/* Mobile quick-action bar */}
+        <div
+          className={`grid sm:hidden gap-2 pt-3 border-t border-white/12 ${
+            isAdmin ? 'grid-cols-3' : 'grid-cols-1'
+          }`}
+        >
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('pinjaman_wajib')}
+                className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-[#C8A24A] text-[#09261E] text-[11px] font-semibold active:opacity-90 cursor-pointer"
+              >
+                <Wallet className="w-4 h-4" />
+                <span className="leading-none">Bayar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('periode')}
+                className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/12 text-white text-[11px] font-medium active:bg-white/20 cursor-pointer"
+              >
+                <Calendar className="w-4 h-4 text-[#E5CD8A]" />
+                <span className="leading-none">Bunga</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('laporan')}
+            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/12 text-white text-[11px] font-medium active:bg-white/20 cursor-pointer"
+          >
+            <ArrowRight className="w-4 h-4 text-[#E5CD8A]" />
+            <span className="leading-none">Laporan</span>
+          </button>
+        </div>
+
+        {/* Desktop actions */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2.5 shrink-0">
           {isAdmin && (
             <>
               <button
@@ -138,17 +175,17 @@ export function DashboardView({
         </div>
       )}
 
-      {/* Primary KPI Grid (all 9 required summary cards organized cleanly) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Primary KPI Grid (2-col compact on phone, 4-col on desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <StatCard
-          label="Total Pinjaman Wajib (Aktif)"
+          label="Pinjaman Wajib Aktif"
           value={formatRupiah(m.totalPokokWajibAktif)}
-          sub={`Dari pokok awal ${formatRupiah(m.totalPokokWajibAwal)}`}
+          sub={`Awal ${formatRupiah(m.totalPokokWajibAwal)}`}
         />
         <StatCard
-          label="Total Pinjaman Bebas (Aktif)"
+          label="Pinjaman Bebas Aktif"
           value={formatRupiah(m.totalPokokBebasAktif)}
-          sub={`Dari pokok awal ${formatRupiah(m.totalPokokBebasAwal)}`}
+          sub={`Awal ${formatRupiah(m.totalPokokBebasAwal)}`}
         />
         <StatCard
           label="Total Bunga Diterima"
@@ -157,63 +194,60 @@ export function DashboardView({
           accent="gold"
         />
         <StatCard
-          label="Total Pinjaman Belum Lunas"
+          label="Belum Lunas"
           value={formatRupiah(m.totalPinjamanBelumLunas)}
-          sub={`Tunggakan bunga ${formatRupiah(m.totalTunggakanBunga)}`}
+          sub={`Tunggakan ${formatRupiah(m.totalTunggakanBunga)}`}
           accent={m.totalTunggakanBunga > 0 ? 'crimson' : undefined}
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Total Pemasukan Kas"
+          label="Pemasukan Kas"
           value={formatRupiah(m.totalKasMasuk)}
-          sub={`Termasuk pengembalian pokok ${formatRupiah(m.totalPokokDikembalikan)}`}
+          sub={`Pokok kembali ${formatRupiah(m.totalPokokDikembalikan)}`}
           accent="emerald"
         />
         <StatCard
-          label="Total Pengeluaran Kas"
+          label="Pengeluaran Kas"
           value={formatRupiah(m.totalKasKeluar)}
-          sub="Kegiatan adat, sosial & operasional"
+          sub="Adat, sosial & operasional"
         />
         <StatCard
-          label="Anggota Sudah Bayar"
-          value={`${m.jumlahAnggotaSudahBayar} anggota`}
+          label="Sudah Bayar"
+          value={`${m.jumlahAnggotaSudahBayar} org`}
           sub={`Dari ${m.jumlahAnggotaAktif} anggota aktif`}
           accent="emerald"
         />
         <StatCard
-          label="Anggota Belum Bayar"
-          value={`${m.jumlahAnggotaBelumBayar} anggota`}
+          label="Belum Bayar"
+          value={`${m.jumlahAnggotaBelumBayar} org`}
           sub={
             m.jumlahAnggotaCicilan > 0
-              ? `${m.jumlahAnggotaCicilan} anggota masih cicilan`
-              : 'Tidak ada cicilan sebagian'
+              ? `${m.jumlahAnggotaCicilan} cicilan sebagian`
+              : 'Tidak ada cicilan'
           }
           accent={m.jumlahAnggotaBelumBayar > 0 ? 'crimson' : undefined}
         />
       </div>
 
       {/* Chart + Period & Rules summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 bg-white border border-[#E0E5DF] rounded-xl p-6 flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+        <div className="lg:col-span-8 bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-6 flex flex-col">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 mb-4 sm:mb-5">
             <div>
-              <h3 className="text-base font-semibold text-[#17231E]">
+              <h3 className="text-sm sm:text-base font-semibold text-[#17231E]">
                 Arus Kas Masuk dan Kas Keluar
               </h3>
-              <p className="text-xs text-[#56665F]">
-                Rekapitulasi bulanan berdasarkan transaksi aktif (pendapatan bunga dipisahkan)
+              <p className="text-[11px] sm:text-xs text-[#56665F]">
+                Rekapitulasi bulanan berdasarkan transaksi aktif
               </p>
             </div>
           </div>
 
           {series.length === 0 ? (
-            <div className="flex-1 min-h-[260px] flex items-center justify-center text-sm text-[#56665F] border border-dashed border-[#D8DFD7] rounded-lg">
+            <div className="flex-1 min-h-[200px] sm:min-h-[260px] flex items-center justify-center text-xs sm:text-sm text-[#56665F] text-center px-4 border border-dashed border-[#D8DFD7] rounded-lg">
               Grafik akan tampil otomatis setelah ada transaksi kas masuk atau kas keluar.
             </div>
           ) : (
-            <div className="w-full h-[280px]">
+            <div className="w-full h-[210px] sm:h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={series} margin={{ top: 8, right: 12, left: 6, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E8ECE7" vertical={false} />
@@ -265,7 +299,7 @@ export function DashboardView({
           )}
         </div>
 
-        <div className="lg:col-span-4 bg-white border border-[#E0E5DF] rounded-xl p-6 flex flex-col justify-between gap-6">
+        <div className="lg:col-span-4 bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-6 flex flex-col justify-between gap-5 sm:gap-6">
           <div>
             <h3 className="text-base font-semibold text-[#17231E]">
               Kondisi Keuangan Keluarga
@@ -322,9 +356,9 @@ export function DashboardView({
       </div>
 
       {/* Recent transactions preview */}
-      <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E0E5DF] flex items-center justify-between gap-4">
-          <h3 className="text-base font-semibold text-[#17231E]">Aktivitas Terbaru</h3>
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E0E5DF] flex items-center justify-between gap-4">
+          <h3 className="text-sm sm:text-base font-semibold text-[#17231E]">Aktivitas Terbaru</h3>
           <button
             type="button"
             onClick={() => onNavigate('riwayat')}
@@ -333,7 +367,37 @@ export function DashboardView({
             Semua Riwayat
           </button>
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Mobile compact list */}
+        <div className="md:hidden divide-y divide-[#EEF1ED]">
+          {data.riwayat.length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-[#56665F]">
+              Belum ada riwayat transaksi yang tercatat.
+            </p>
+          ) : (
+            data.riwayat.slice(0, 6).map((r) => (
+              <div key={r.id} className="px-4 py-3 flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[#17231E] truncate">
+                    {r.jenisAktivitas.replace(/_/g, ' ')}
+                  </p>
+                  <p className="text-[11px] text-[#56665F] line-clamp-2 mt-0.5 leading-snug">
+                    {r.anggotaNama ? `${r.anggotaNama} · ` : ''}
+                    {r.keterangan}
+                  </p>
+                  <p className="text-[10px] text-[#73837C] mt-1 tabular-nums">
+                    {formatTanggal(r.tanggal)}
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-semibold text-[#0E3B2E] tabular-nums whitespace-nowrap shrink-0">
+                  {r.nominal > 0 ? formatRupiah(r.nominal) : '—'}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
@@ -398,12 +462,14 @@ function StatCard({
           : 'text-[#17231E]';
 
   return (
-    <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col justify-between gap-2">
-      <p className="text-xs font-medium text-[#56665F]">{label}</p>
-      <p className={`font-mono text-xl font-semibold tabular-nums tracking-tight ${valueClass}`}>
+    <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-3.5 sm:p-5 flex flex-col justify-between gap-1 sm:gap-2 min-w-0">
+      <p className="text-[11px] sm:text-xs font-medium text-[#56665F] leading-snug line-clamp-2">
+        {label}
+      </p>
+      <p className={`font-mono text-[15px] sm:text-xl font-semibold tabular-nums tracking-tight truncate ${valueClass}`}>
         {value}
       </p>
-      <p className="text-xs text-[#6B7A73] leading-snug">{sub}</p>
+      <p className="text-[10px] sm:text-xs text-[#6B7A73] leading-snug line-clamp-2">{sub}</p>
     </div>
   );
 }

@@ -157,19 +157,19 @@ export function PengaturanView({
       {/* Main Settings Form */}
       <form
         onSubmit={handleSave}
-        className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden"
+        className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-[#E0E5DF]">
-          <h3 className="text-base font-semibold text-[#17231E]">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E0E5DF]">
+          <h3 className="text-sm sm:text-base font-semibold text-[#17231E]">
             Identitas Organisasi &amp; Ketentuan Keuangan
           </h3>
-          <p className="text-xs text-[#56665F] mt-0.5">
+          <p className="text-[11px] sm:text-xs text-[#56665F] mt-0.5">
             Digunakan pada kop laporan PDF/cetak, perhitungan saldo awal, dan kalender Rahina
             Anggarkasih Julungwangi.
           </p>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#17231E] mb-1">
@@ -314,8 +314,8 @@ export function PengaturanView({
 
       {/* Role Management (Admin Only) */}
       {isAdmin && (
-        <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E0E5DF] flex items-center gap-2.5">
+        <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E0E5DF] flex items-center gap-2.5">
             <Shield className="w-4 h-4 text-[#0E3B2E]" />
             <div>
               <h3 className="text-base font-semibold text-[#17231E]">
@@ -364,7 +364,7 @@ export function PengaturanView({
       )}
 
       {/* Backup / Google Spreadsheet Export & Demo Data */}
-      <div className="bg-white border border-[#E0E5DF] rounded-xl p-6 space-y-4">
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-6 space-y-4">
         <div className="flex items-start gap-3">
           <Database className="w-5 h-5 text-[#0E3B2E] shrink-0 mt-0.5" />
           <div>
@@ -419,7 +419,7 @@ export function PengaturanView({
 
       {/* Hapus & Reset Data (Admin Only) */}
       {isAdmin && (
-        <div className="bg-white border border-[#FECACA] rounded-xl p-6 space-y-4">
+        <div className="bg-white border border-[#FECACA] rounded-2xl sm:rounded-xl p-4 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
             <div>

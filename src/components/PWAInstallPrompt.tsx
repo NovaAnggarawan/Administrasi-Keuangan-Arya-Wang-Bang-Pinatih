@@ -149,10 +149,10 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
       <button
         type="button"
         onClick={handleClick}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0E3B2E] text-white text-xs font-semibold hover:bg-[#14503F] transition-colors cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0E3B2E] text-white text-[11px] font-semibold hover:bg-[#14503F] transition-colors cursor-pointer whitespace-nowrap"
       >
         <Download className="w-3.5 h-3.5" />
-        <span className="hidden xs:inline sm:inline">Pasang</span>
+        <span>Pasang</span>
       </button>
       <InstallGuideModal open={showGuide} isIOS={isIOS} onClose={() => setShowGuide(false)} />
     </>
@@ -182,8 +182,8 @@ export function PWAInstallBanner() {
 
   return (
     <>
-      <div className="no-print fixed bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-sm z-40 safe-bottom">
-        <div className="bg-white border border-[#C8A24A] rounded-xl shadow-lg p-3.5 flex items-center gap-3">
+      <div className="no-print fixed bottom-[68px] left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-sm z-40">
+        <div className="bg-white border border-[#C8A24A] rounded-xl shadow-lg p-3 flex items-center gap-2.5">
           <img
             src="/pwa-192x192.png"
             alt="Kas Pinatih"

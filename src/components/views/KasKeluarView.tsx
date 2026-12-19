@@ -156,12 +156,12 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <p className="text-xs text-[#56665F]">
+          <p className="text-[11px] sm:text-xs text-[#56665F]">
             Total Pengeluaran Aktif{yearFilter !== 'ALL' ? ` (Tahun ${yearFilter})` : ''}
           </p>
-          <p className="mt-0.5 font-mono text-2xl font-semibold text-[#B91C1C] tabular-nums">
+          <p className="mt-0.5 font-mono text-xl sm:text-2xl font-semibold text-[#B91C1C] tabular-nums">
             {formatRupiah(totalKeluar)}
           </p>
         </div>
@@ -169,7 +169,7 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             Tambah Kas Keluar
@@ -177,24 +177,24 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
+      <div className="grid grid-cols-12 sm:flex sm:flex-wrap items-center gap-2">
+        <div className="col-span-12 sm:col-span-auto relative sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
           <Search className="w-4 h-4 text-[#73837C] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari keperluan atau nomor bukti..."
-            className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
+            className="w-full pl-10 pr-4 py-2.5 sm:py-2 bg-white border border-[#D4DCD4] rounded-xl sm:rounded-lg text-sm"
           />
         </div>
         <select
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
           aria-label="Filter tahun kas keluar"
-          className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm font-medium"
+          className="col-span-5 sm:col-span-auto px-2.5 sm:px-3 py-2.5 sm:py-2 bg-white border border-[#D4DCD4] rounded-xl sm:rounded-lg text-xs sm:text-sm font-medium"
         >
-          <option value="ALL">Semua Tahun</option>
+          <option value="ALL">Semua Thn</option>
           {availableYears.map((y) => (
             <option key={y} value={y}>
               Tahun {y}
@@ -204,7 +204,7 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
         <select
           value={katFilter}
           onChange={(e) => setKatFilter(e.target.value as 'ALL' | KategoriKasKeluar)}
-          className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
+          className="col-span-7 sm:col-span-auto px-2.5 sm:px-3 py-2.5 sm:py-2 bg-white border border-[#D4DCD4] rounded-xl sm:rounded-lg text-xs sm:text-sm"
         >
           <option value="ALL">Semua Kategori</option>
           {(Object.keys(KATEGORI_KAS_KELUAR_LABEL) as KategoriKasKeluar[]).map((k) => (
@@ -215,8 +215,87 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
         </select>
       </div>
 
-      <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+        {/* Mobile card list */}
+        <div className="md:hidden divide-y divide-[#EEF1ED]">
+          {rows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-xs text-[#56665F]">
+              Belum ada catatan kas keluar.
+            </p>
+          ) : (
+            rows.map((k) => (
+              <div
+                key={k.id}
+                className={`p-3.5 space-y-2 ${k.dibatalkan ? 'opacity-50 line-through' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-[#17231E] leading-snug">
+                      {k.keperluan}
+                      {k.isDemo && <span className="ml-1 text-[10px] text-[#967326]">(contoh)</span>}
+                    </p>
+                    <p className="text-[11px] text-[#6B7A73] mt-0.5 truncate">
+                      {formatTanggal(k.tanggal)} · {KATEGORI_KAS_KELUAR_LABEL[k.kategori]}
+                      {k.buktiRef ? ` · ${k.buktiRef}` : ''}
+                    </p>
+                    {k.keterangan && (
+                      <p className="text-[11px] text-[#56665F] mt-0.5 line-clamp-2 leading-snug">
+                        {k.keterangan}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-mono text-[13px] font-bold text-[#B91C1C] tabular-nums whitespace-nowrap shrink-0">
+                    {formatRupiah(k.jumlah)}
+                  </span>
+                </div>
+
+                {isAdmin && (
+                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                    {!k.dibatalkan ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(k)}
+                          className="w-8 h-8 flex items-center justify-center text-[#56665F] border border-[#E0E5DF] rounded-lg cursor-pointer"
+                          aria-label="Edit pengeluaran"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(k)}
+                          className="px-2.5 py-1 text-[11px] font-medium text-[#B45309] border border-[#FDE68A] bg-[#FFFBEB] rounded-lg cursor-pointer"
+                        >
+                          Batalkan
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-[#B91C1C] mr-1">Dibatalkan</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(k)}
+                      className="w-8 h-8 flex items-center justify-center text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded-lg cursor-pointer"
+                      aria-label="Hapus permanen"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+          {rows.length > 0 && (
+            <div className="bg-[#EEF5F1] px-4 py-3 flex items-center justify-between gap-3 text-xs font-bold text-[#0E3B2E]">
+              <span>TOTAL{yearFilter !== 'ALL' ? ` ${yearFilter}` : ''}</span>
+              <span className="font-mono text-[#B91C1C] tabular-nums whitespace-nowrap">
+                {formatRupiah(filteredActiveTotal)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">

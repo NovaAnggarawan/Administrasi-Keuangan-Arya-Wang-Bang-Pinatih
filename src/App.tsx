@@ -408,18 +408,22 @@ function MainApp() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden print:overflow-visible">
-        {/* Top bar (clean 3-zone, phone-safe) */}
-        <header className="no-print shrink-0 sticky top-0 z-20 bg-white border-b border-[#E0E5DF] px-3 sm:px-6 lg:px-8 h-14 sm:h-16 safe-top flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 -ml-1 text-[#17231E] rounded-lg hover:bg-[#F2F5F1] cursor-pointer shrink-0"
-              aria-label="Buka menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <h1 className="font-display text-lg sm:text-2xl font-bold text-[#0E3B2E] truncate whitespace-nowrap">
+        {/* Top bar (clean compact header on phone, full on desktop) */}
+        <header className="no-print shrink-0 sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E0E5DF] px-3.5 sm:px-6 lg:px-8 h-[52px] sm:h-16 safe-top flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="lg:hidden w-8 h-8 rounded-full overflow-hidden border border-[#C8A24A]/80 bg-white p-0.5 shrink-0 flex items-center justify-center shadow-xs">
+              {!emblemFailed ? (
+                <img
+                  src="/assets/aistudio/image_b992239c.png"
+                  alt="Lambang Arya Wang Bang Pinatih"
+                  onError={() => setEmblemFailed(true)}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <span className="font-display text-xs font-bold text-[#0E3B2E]">AP</span>
+              )}
+            </div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-[#0E3B2E] truncate whitespace-nowrap leading-none">
               {currentNav.label}
             </h1>
           </div>
@@ -428,13 +432,101 @@ function MainApp() {
             <div className="sm:hidden">
               <PWAInstallButton variant="header" />
             </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden w-9 h-9 flex items-center justify-center text-[#0E3B2E] rounded-lg hover:bg-[#F2F5F1] active:bg-[#E7EDE7] cursor-pointer shrink-0"
+              aria-label="Buka menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
             <span className="hidden sm:inline text-xs text-[#56665F] whitespace-nowrap">
               {isAdmin ? 'Mode Kelola (Admin/Bendahara)' : 'Mode Baca (Pengurus/Pembaca)'}
             </span>
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto print:overflow-visible">
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 pt-3 pb-24 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto print:overflow-visible print:p-0">
+          {/* Quick mobile sub-tabs for paired modules */}
+          {(activeMenu === 'pinjaman_wajib' || activeMenu === 'pinjaman_bebas') && (
+            <div className="no-print lg:hidden mb-3 grid grid-cols-2 gap-1 p-1 bg-[#E7ECE6] rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveMenu('pinjaman_wajib')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'pinjaman_wajib'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Pinjaman Wajib
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveMenu('pinjaman_bebas')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'pinjaman_bebas'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Pinjaman Bebas
+              </button>
+            </div>
+          )}
+          {(activeMenu === 'kas_masuk' || activeMenu === 'kas_keluar') && (
+            <div className="no-print lg:hidden mb-3 grid grid-cols-2 gap-1 p-1 bg-[#E7ECE6] rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveMenu('kas_masuk')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'kas_masuk'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Kas Masuk
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveMenu('kas_keluar')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'kas_keluar'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Kas Keluar
+              </button>
+            </div>
+          )}
+          {(activeMenu === 'laporan' || activeMenu === 'laporan_kegiatan') && (
+            <div className="no-print lg:hidden mb-3 grid grid-cols-2 gap-1 p-1 bg-[#E7ECE6] rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveMenu('laporan')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'laporan'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Lap. Keuangan
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveMenu('laporan_kegiatan')}
+                className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  activeMenu === 'laporan_kegiatan'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
+                    : 'text-[#56665F]'
+                }`}
+              >
+                Lap. Kegiatan
+              </button>
+            </div>
+          )}
+
           {activeMenu === 'dashboard' && (
             <DashboardView
               data={appData}
@@ -548,7 +640,7 @@ function MainApp() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`no-print fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg border text-xs font-medium flex items-start gap-2.5 ${
+          className={`no-print fixed bottom-[72px] left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-50 sm:max-w-sm px-4 py-3 rounded-xl shadow-lg border text-xs font-medium flex items-start gap-2.5 ${
             toast.tone === 'error'
               ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
               : 'bg-[#0E3B2E] border-[#0E3B2E] text-white'
@@ -562,6 +654,82 @@ function MainApp() {
           <span className="leading-relaxed">{toast.msg}</span>
         </div>
       )}
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi utama"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E0E5DF] safe-bottom"
+      >
+        <div className="grid grid-cols-5 h-[58px]">
+          {[
+            { id: 'dashboard' as const, label: 'Beranda', icon: LayoutDashboard, active: activeMenu === 'dashboard' },
+            { id: 'periode' as const, label: 'Bunga', icon: CalendarDays, active: activeMenu === 'periode' },
+            {
+              id: 'pinjaman_wajib' as const,
+              label: 'Pinjaman',
+              icon: Wallet,
+              active: activeMenu === 'pinjaman_wajib' || activeMenu === 'pinjaman_bebas',
+            },
+            {
+              id: 'kas_masuk' as const,
+              label: 'Kas',
+              icon: ArrowDownCircle,
+              active: activeMenu === 'kas_masuk' || activeMenu === 'kas_keluar',
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveMenu(tab.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  tab.active ? 'text-[#0E3B2E]' : 'text-[#6B7A73] active:text-[#0E3B2E]'
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center w-9 h-6 rounded-full transition-colors ${
+                    tab.active ? 'bg-[#E9F1EC]' : ''
+                  }`}
+                >
+                  <Icon className={`w-[18px] h-[18px] ${tab.active ? 'text-[#0E3B2E] stroke-[2.25]' : ''}`} />
+                </span>
+                <span className={`text-[10px] leading-none tracking-tight ${tab.active ? 'font-bold' : 'font-medium'}`}>
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              ['anggota', 'laporan', 'laporan_kegiatan', 'riwayat', 'pengaturan'].includes(activeMenu)
+                ? 'text-[#0E3B2E]'
+                : 'text-[#6B7A73] active:text-[#0E3B2E]'
+            }`}
+          >
+            <span
+              className={`flex items-center justify-center w-9 h-6 rounded-full transition-colors ${
+                ['anggota', 'laporan', 'laporan_kegiatan', 'riwayat', 'pengaturan'].includes(activeMenu)
+                  ? 'bg-[#E9F1EC]'
+                  : ''
+              }`}
+            >
+              <Menu className="w-[18px] h-[18px]" />
+            </span>
+            <span
+              className={`text-[10px] leading-none tracking-tight ${
+                ['anggota', 'laporan', 'laporan_kegiatan', 'riwayat', 'pengaturan'].includes(activeMenu)
+                  ? 'font-bold'
+                  : 'font-medium'
+              }`}
+            >
+              Lainnya
+            </span>
+          </button>
+        </div>
+      </nav>
 
       {/* Automatic PWA Install Banner & Offline Indicator */}
       <PWAInstallBanner />

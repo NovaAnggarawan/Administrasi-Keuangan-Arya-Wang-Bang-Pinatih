@@ -72,8 +72,22 @@
 
 @media (max-width: 640px) {
   .overflow-x-auto {
-    max-height: calc(100dvh - 12rem);
+    max-height: calc(100dvh - 11.5rem);
+    scrollbar-gutter: auto;
   }
+  .overflow-x-auto::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .overflow-x-auto::-webkit-scrollbar {

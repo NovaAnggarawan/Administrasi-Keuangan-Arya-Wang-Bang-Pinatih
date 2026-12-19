@@ -480,7 +480,7 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
   return (
     <div className="space-y-5">
       {/* Controls (hidden on print) */}
-      <div className="no-print bg-white border border-[#E0E5DF] rounded-xl p-5 space-y-4">
+      <div className="no-print bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-5 space-y-3.5 sm:space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-5">
             <label className="block text-xs font-medium text-[#56665F] mb-1">
@@ -605,44 +605,46 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#EEF1ED]">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-[#EEF1ED]">
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0E3B2E] text-white text-xs font-semibold hover:bg-[#14503F] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-[#0E3B2E] text-white text-xs font-semibold hover:bg-[#14503F] cursor-pointer whitespace-nowrap"
           >
-            <Printer className="w-4 h-4" />
-            CETAK LAPORAN
+            <Printer className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">Cetak</span>
+            <span className="hidden sm:inline">CETAK LAPORAN</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#967326] text-white text-xs font-semibold hover:bg-[#7E601D] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-[#967326] text-white text-xs font-semibold hover:bg-[#7E601D] cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="w-4 h-4" />
-            DOWNLOAD PDF
+            <FileDown className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">PDF</span>
+            <span className="hidden sm:inline">DOWNLOAD PDF</span>
           </button>
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#CFD8D0] text-[#17231E] text-xs font-semibold hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+            className="col-span-2 sm:col-span-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-white border border-[#CFD8D0] text-[#17231E] text-xs font-semibold hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-4 h-4 text-[#15803D]" />
+            <FileSpreadsheet className="w-4 h-4 text-[#15803D] shrink-0" />
             EXPORT EXCEL (10 Sheet)
           </button>
         </div>
       </div>
 
       {/* A4 Institutional Print Preview */}
-      <div className="print-area bg-white border border-[#E0E5DF] rounded-xl p-6 sm:p-10 space-y-6">
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 border-b-2 border-[#0E3B2E] pb-5">
+      <div className="print-area bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-10 space-y-5 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-5 border-b-2 border-[#0E3B2E] pb-4 sm:pb-5">
           <img
             src="/assets/aistudio/image_b992239c.png"
             alt="Logo Arya Wang Bang Pinatih"
-            className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0"
+            className="w-14 h-14 sm:w-20 sm:h-20 object-contain shrink-0"
           />
           <div className="text-center sm:text-left">
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0E3B2E]">
+            <h2 className="font-display text-xl sm:text-3xl font-bold text-[#0E3B2E] leading-tight">
               {data.pengaturan.namaOrganisasi}
             </h2>
             <p className="text-xs text-[#56665F] mt-1">{data.pengaturan.subjudul}</p>
@@ -871,9 +873,9 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
               </div>
             </>
           )}
-          <div className="px-5 py-4 bg-[#0E3B2E] text-white flex items-center justify-between gap-4">
-            <span className="text-sm sm:text-base font-bold tracking-wide">SALDO AKHIR KAS</span>
-            <span className="font-mono text-lg sm:text-xl font-bold text-[#E5CD8A] tabular-nums whitespace-nowrap">
+          <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#0E3B2E] text-white flex items-center justify-between gap-3">
+            <span className="text-xs sm:text-base font-bold tracking-wide">SALDO AKHIR KAS</span>
+            <span className="font-mono text-base sm:text-xl font-bold text-[#E5CD8A] tabular-nums whitespace-nowrap">
               {formatRupiah(report.saldoAkhirPeriode)}
             </span>
           </div>

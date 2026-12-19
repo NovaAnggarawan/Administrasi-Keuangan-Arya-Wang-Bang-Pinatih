@@ -133,11 +133,11 @@ export function PinjamanBebasView({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-[#E0E5DF] rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="text-xs text-[#56665F] leading-relaxed max-w-3xl">
-          <strong className="text-[#0E3B2E]">Ketentuan Pinjaman Bebas:</strong> Dikenakan bunga{' '}
-          <strong>15% setiap 6 bulan</strong> berdasarkan <em>sisa pokok pinjaman</em> yang belum
-          dikembalikan. Setiap pembayaran pokok mengurangi dasar bunga periode berikutnya.
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+        <div className="text-[11px] sm:text-xs text-[#56665F] leading-relaxed max-w-3xl">
+          <strong className="text-[#0E3B2E]">Ketentuan Pinjaman Bebas:</strong> Bunga{' '}
+          <strong>15% setiap 6 bulan</strong> dari <em>sisa pokok pinjaman</em> yang belum
+          dikembalikan.
         </div>
         {isAdmin && (
           <button
@@ -151,7 +151,7 @@ export function PinjamanBebasView({
               setKeterangan('');
               setModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Tambah Pinjaman Bebas
@@ -159,25 +159,25 @@ export function PinjamanBebasView({
         )}
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-4 h-4 text-[#73837C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-12 sm:flex sm:flex-wrap items-center gap-2 flex-1">
+          <div className="col-span-7 sm:col-span-auto relative sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+            <Search className="w-4 h-4 text-[#73837C] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari peminjam atau kode..."
-              className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
+              placeholder="Cari peminjam..."
+              className="w-full pl-9 pr-3 py-2.5 sm:py-2 bg-white border border-[#D4DCD4] rounded-xl sm:rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3B2E]"
             />
           </div>
           <select
             value={yearFilter}
             onChange={(e) => setYearFilter(e.target.value)}
             aria-label="Filter tahun pinjaman bebas"
-            className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm font-medium"
+            className="col-span-5 sm:col-span-auto px-2.5 sm:px-3 py-2.5 sm:py-2 bg-white border border-[#D4DCD4] rounded-xl sm:rounded-lg text-xs sm:text-sm font-medium"
           >
-            <option value="ALL">Semua Tahun</option>
+            <option value="ALL">Semua Thn</option>
             {availableYears.map((y) => (
               <option key={y} value={y}>
                 Tahun {y}
@@ -186,22 +186,22 @@ export function PinjamanBebasView({
           </select>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#E9EDE7] rounded-lg self-start">
+        <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-[#E9EDE7] rounded-xl sm:rounded-lg w-full sm:w-auto sm:self-start">
           {(['ALL', 'AKTIF', 'CICILAN', 'LUNAS'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg sm:rounded-md transition-colors cursor-pointer whitespace-nowrap text-center ${
                 statusFilter === st
-                  ? 'bg-white text-[#0E3B2E] shadow-sm'
+                  ? 'bg-white text-[#0E3B2E] shadow-xs'
                   : 'text-[#56665F] hover:text-[#17231E]'
               }`}
             >
               {st === 'ALL'
                 ? 'Semua'
                 : st === 'AKTIF'
-                  ? 'Belum Lunas'
+                  ? 'Aktif'
                   : st === 'CICILAN'
                     ? 'Cicilan'
                     : 'Lunas'}
@@ -210,8 +210,141 @@ export function PinjamanBebasView({
         </div>
       </div>
 
-      <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+        {/* Mobile card list */}
+        <div className="md:hidden divide-y divide-[#EEF1ED]">
+          {rows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-xs text-[#56665F]">
+              Belum ada data pinjaman bebas.
+            </p>
+          ) : (
+            rows.map(({ loan, bd, dibayarPokok }) => {
+              const statusLabel =
+                loan.status === 'LUNAS'
+                  ? 'Lunas'
+                  : loan.status === 'CICILAN'
+                    ? 'Cicilan'
+                    : 'Belum Lunas';
+              const statusClass =
+                loan.status === 'LUNAS'
+                  ? 'text-[#15803D]'
+                  : loan.status === 'CICILAN'
+                    ? 'text-[#B45309]'
+                    : 'text-[#B91C1C]';
+
+              const firstDue = addMonthsISO(loan.tanggalPinjam, 6);
+              const est = calculatePeriodInterest(loan.sisaPokok, loan.sukuBungaPersen);
+              const showZeroHint = loan.status !== 'LUNAS' && bd.totalBungaBelumBayar === 0;
+
+              return (
+                <div key={loan.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-[#17231E] leading-snug">
+                        {loan.anggotaNama}
+                      </p>
+                      <p className="font-mono text-[10px] text-[#73837C] mt-0.5 truncate">
+                        {loan.kodePinjaman} · {formatTanggal(loan.tanggalPinjam)}
+                        {loan.isDemo ? ' · contoh' : ''}
+                      </p>
+                    </div>
+                    <span className={`text-[10px] font-bold whitespace-nowrap shrink-0 ${statusClass}`}>
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F6F8F5] px-3 py-2 text-[11px]">
+                    <div className="min-w-0">
+                      <p className="text-[#6B7A73] text-[10px]">Pinjaman / Dibayar</p>
+                      <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                        {formatRupiah(loan.pokokAwal)}
+                      </p>
+                      <p className="font-mono text-[10px] text-[#15803D] tabular-nums truncate">
+                        Dibayar {formatRupiah(dibayarPokok)}
+                      </p>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <p className="text-[#6B7A73] text-[10px]">Sisa Pokok</p>
+                      <p className="font-mono font-bold text-[#0E3B2E] tabular-nums truncate">
+                        {formatRupiah(loan.sisaPokok)}
+                      </p>
+                      <p
+                        className={`font-mono text-[10px] tabular-nums truncate ${
+                          bd.totalBungaBelumBayar > 0 ? 'text-[#B91C1C] font-semibold' : 'text-[#6B7A73]'
+                        }`}
+                      >
+                        Bunga {formatRupiah(bd.totalBungaBelumBayar)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {showZeroHint && (
+                    <p className={`text-[10px] ${firstDue && firstDue > getTodayISO() ? 'text-[#73837C]' : 'text-[#B45309]'}`}>
+                      {firstDue && firstDue > getTodayISO()
+                        ? `Bunga mulai ditagih ${formatTanggal(firstDue)}`
+                        : `Est. bunga ${formatRupiah(est)} (belum ditagih)`}
+                    </p>
+                  )}
+
+                  {isAdmin && (
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      {loan.status === 'LUNAS' ? (
+                        <span className="text-[11px] text-[#73837C] flex-1">
+                          Lunas {formatTanggal(loan.tanggalLunas)}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_BUNGA')}
+                            className="flex-1 py-1.5 text-[11px] font-semibold bg-[#0E3B2E] text-white rounded-lg cursor-pointer"
+                          >
+                            Bunga
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_POKOK')}
+                            className="flex-1 py-1.5 text-[11px] font-medium border border-[#CFD8D0] text-[#17231E] rounded-lg cursor-pointer"
+                          >
+                            Pokok
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenPayment(loan, 'BEBAS', 'PELUNASAN')}
+                            className="flex-1 py-1.5 text-[11px] font-medium border border-[#D4C290] text-[#7E601D] bg-[#FBF9F2] rounded-lg cursor-pointer"
+                          >
+                            Lunas
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(loan)}
+                        className="w-8 h-8 flex items-center justify-center text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded-lg cursor-pointer shrink-0"
+                        aria-label="Hapus pinjaman bebas"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+          {rows.length > 0 && (
+            <div className="bg-[#EEF5F1] px-4 py-3 flex items-center justify-between gap-3 text-xs font-bold text-[#0E3B2E]">
+              <span>TOTAL{yearFilter !== 'ALL' ? ` ${yearFilter}` : ''}</span>
+              <div className="text-right font-mono tabular-nums">
+                <div>Sisa {formatRupiah(tableTotals.sisaPokok)}</div>
+                <div className="text-[10px] font-semibold text-[#56665F]">
+                  Pokok {formatRupiah(tableTotals.pokokAwal)} · Bunga {formatRupiah(tableTotals.tunggakanBunga)}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">

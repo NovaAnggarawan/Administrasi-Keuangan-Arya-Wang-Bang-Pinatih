@@ -496,17 +496,15 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         <div className="max-w-3xl">
           <h3 className="text-sm font-semibold text-[#0E3B2E]">
             Pembayaran Bunga — Rahina Anggarkasih Julungwangi
           </h3>
-          <p className="mt-1 text-xs text-[#56665F] leading-relaxed">
-            Semua pinjaman (<strong>Wajib &amp; Bebas</strong>) dikenakan bunga{' '}
-            <strong>15% setiap 6 bulan</strong> dari sisa pokok (tanpa bunga berbunga). Saat memilih{' '}
-            <strong>Semua Jenis (Gabungan)</strong>, tagihan Wajib &amp; Bebas per anggota otomatis
-            digabung menjadi 1 baris agar cukup <strong>sekali klik Lunas</strong>, sementara
-            pembukuan Kas Masuk tetap memisahkan Bunga Wajib dan Bunga Bebas.
+          <p className="mt-1 text-[11px] sm:text-xs text-[#56665F] leading-relaxed">
+            Bunga tetap <strong>15% setiap 6 bulan</strong> dari sisa pokok (Wajib &amp; Bebas).
+            Mode <strong>Gabungan</strong> menyatukan tagihan per anggota agar cukup sekali klik{' '}
+            <strong>Lunas</strong>, sementara Kas Masuk tetap terpisah.
           </p>
         </div>
         {isAdmin && (
@@ -522,7 +520,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
               setCatatan('');
               setModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Buat Periode Baru
@@ -531,7 +529,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
       </div>
 
       {sortedPeriods.length === 0 ? (
-        <div className="bg-white border border-[#E0E5DF] rounded-xl p-10 text-center">
+        <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-8 sm:p-10 text-center">
           <Calendar className="w-10 h-10 text-[#9CA9A2] mx-auto mb-3" />
           <p className="text-sm font-medium text-[#17231E]">Belum Ada Periode Pembayaran</p>
           <p className="mt-1 text-xs text-[#56665F]">
@@ -542,8 +540,28 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
       ) : (
         <>
           {/* Period selector bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
+            {/* Mobile dropdown selector so long period names never wrap awkwardly */}
+            <div className="md:hidden">
+              <label className="block text-[11px] font-medium text-[#56665F] mb-1">
+                Pilih Periode Pembayaran
+              </label>
+              <select
+                value={selectedPeriod?.id || ''}
+                onChange={(e) => setSelectedId(e.target.value)}
+                aria-label="Pilih periode pembayaran bunga"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#CFD8D0] rounded-xl text-sm font-medium text-[#0E3B2E]"
+              >
+                {sortedPeriods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.namaPeriode} — {formatTanggal(p.tanggalRahina)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Desktop buttons */}
+            <div className="hidden md:flex flex-wrap items-center gap-2">
               {sortedPeriods.map((p) => (
                 <button
                   key={p.id}
@@ -562,15 +580,15 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             </div>
 
             {selectedPeriod && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0E3B2E] text-white rounded-lg hover:bg-[#14503F] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium bg-[#0E3B2E] text-white rounded-xl sm:rounded-lg hover:bg-[#14503F] disabled:opacity-60 cursor-pointer whitespace-nowrap"
                 >
-                  <FileDown className="w-3.5 h-3.5" />
-                  Download PDF
+                  <FileDown className="w-3.5 h-3.5 shrink-0" />
+                  <span>Download PDF</span>
                 </button>
                 {isAdmin && (
                   <>
@@ -578,28 +596,30 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                       type="button"
                       onClick={handleSyncMissing}
                       disabled={busy}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-xl sm:rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Sinkron Pinjaman Aktif
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                      <span className="sm:hidden">Sinkron</span>
+                      <span className="hidden sm:inline">Sinkron Pinjaman Aktif</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleToggleStatus}
                       disabled={busy}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-xl sm:rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {selectedPeriod.status === 'AKTIF' ? 'Tandai Selesai' : 'Aktifkan'}
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{selectedPeriod.status === 'AKTIF' ? 'Selesai' : 'Aktifkan'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeletePeriode(selectedPeriod)}
                       disabled={busy}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-lg hover:bg-[#FEE2E2] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-xl sm:rounded-lg hover:bg-[#FEE2E2] cursor-pointer whitespace-nowrap"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Hapus Periode
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="sm:hidden">Hapus</span>
+                      <span className="hidden sm:inline">Hapus Periode</span>
                     </button>
                   </>
                 )}
@@ -651,85 +671,226 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
           )}
 
           {/* Summary KPI strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-3 sm:p-4 min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#56665F] leading-snug">
                 {typeFilter === 'WAJIB'
-                  ? 'Total Bunga Pinjaman Wajib'
+                  ? 'Total Bunga Wajib'
                   : typeFilter === 'BEBAS'
-                    ? 'Total Bunga Pinjaman Bebas'
-                    : 'Total Tagihan Periode'}
+                    ? 'Total Bunga Bebas'
+                    : 'Total Tagihan'}
               </p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#17231E] tabular-nums">
+              <p className="mt-1 font-mono text-[15px] sm:text-lg font-semibold text-[#17231E] tabular-nums truncate">
                 {formatRupiah(stats.totalTagihan)}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">
-                {stats.memberCount} anggota · {stats.billCount} pinjaman
+              <p className="text-[10px] sm:text-xs text-[#73837C] mt-0.5 truncate">
+                {stats.memberCount} anggota · {stats.billCount} pinj.
               </p>
             </div>
-            <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-3 sm:p-4 min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#56665F] leading-snug">
                 {typeFilter === 'WAJIB'
                   ? 'Diterima (Wajib)'
                   : typeFilter === 'BEBAS'
                     ? 'Diterima (Bebas)'
                     : 'Total Diterima'}
               </p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#15803D] tabular-nums">
+              <p className="mt-1 font-mono text-[15px] sm:text-lg font-semibold text-[#15803D] tabular-nums truncate">
                 {formatRupiah(stats.totalDiterima)}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">Masuk sebagai pemasukan bunga</p>
+              <p className="text-[10px] sm:text-xs text-[#73837C] mt-0.5 truncate">
+                Pemasukan bunga
+              </p>
             </div>
-            <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-3 sm:p-4 min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#56665F] leading-snug">
                 {typeFilter === 'WAJIB'
                   ? 'Tunggakan (Wajib)'
                   : typeFilter === 'BEBAS'
                     ? 'Tunggakan (Bebas)'
                     : 'Total Tunggakan'}
               </p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#B91C1C] tabular-nums">
+              <p className="mt-1 font-mono text-[15px] sm:text-lg font-semibold text-[#B91C1C] tabular-nums truncate">
                 {formatRupiah(stats.totalTunggakan)}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">Tanpa bunga berbunga</p>
+              <p className="text-[10px] sm:text-xs text-[#73837C] mt-0.5 truncate">
+                Tanpa bunga berbunga
+              </p>
             </div>
-            <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
-              <p className="text-xs text-[#56665F]">Rahina Anggarkasih Julungwangi</p>
-              <p className="mt-1 text-base font-semibold text-[#0E3B2E] tabular-nums">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl p-3 sm:p-4 min-w-0">
+              <p className="text-[11px] sm:text-xs text-[#56665F] leading-snug">Rahina</p>
+              <p className="mt-1 text-sm sm:text-base font-semibold text-[#0E3B2E] tabular-nums truncate">
                 {selectedPeriod ? formatTanggal(selectedPeriod.tanggalRahina) : '—'}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">
-                Status periode: {selectedPeriod?.status}
+              <p className="text-[10px] sm:text-xs text-[#73837C] mt-0.5 truncate">
+                Status: {selectedPeriod?.status}
               </p>
             </div>
           </div>
 
           {/* Filter by loan type */}
-          <div className="flex items-center gap-1 p-1 bg-[#E9EDE7] rounded-lg w-fit">
+          <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-[#E9EDE7] rounded-xl sm:rounded-lg w-full sm:w-fit">
             {(['ALL', 'WAJIB', 'BEBAS'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
+                className={`px-2 sm:px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg sm:rounded-md cursor-pointer whitespace-nowrap text-center ${
                   typeFilter === t
-                    ? 'bg-white text-[#0E3B2E] shadow-sm'
+                    ? 'bg-white text-[#0E3B2E] shadow-xs'
                     : 'text-[#56665F] hover:text-[#17231E]'
                 }`}
               >
-                {t === 'ALL'
-                  ? 'Semua Jenis (Gabungan Total)'
-                  : t === 'WAJIB'
-                    ? 'Pinjaman Wajib'
-                    : 'Pinjaman Bebas'}
+                <span className="sm:hidden">
+                  {t === 'ALL' ? 'Gabungan' : t === 'WAJIB' ? 'Wajib' : 'Bebas'}
+                </span>
+                <span className="hidden sm:inline">
+                  {t === 'ALL'
+                    ? 'Semua Jenis (Gabungan Total)'
+                    : t === 'WAJIB'
+                      ? 'Pinjaman Wajib'
+                      : 'Pinjaman Bebas'}
+                </span>
               </button>
             ))}
           </div>
 
           {/* TABLE: GABUNGAN PER ANGGOTA (when ALL selected) */}
           {typeFilter === 'ALL' ? (
-            <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y divide-[#EEF1ED]">
+                {combinedRows.length === 0 ? (
+                  <p className="px-4 py-10 text-center text-xs text-[#56665F]">
+                    Belum ada tagihan pada periode ini.
+                  </p>
+                ) : (
+                  combinedRows.map((row, idx) => {
+                    const statusLabel =
+                      row.status === 'SUDAH_BAYAR'
+                        ? 'Lunas'
+                        : row.status === 'CICILAN'
+                          ? 'Cicilan'
+                          : 'Belum Bayar';
+                    const statusClass =
+                      row.status === 'SUDAH_BAYAR'
+                        ? 'text-[#15803D]'
+                        : row.status === 'CICILAN'
+                          ? 'text-[#B45309]'
+                          : 'text-[#B91C1C]';
+
+                    return (
+                      <div key={row.anggotaId} className="p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-semibold text-[#17231E] leading-snug">
+                              <span className="text-[#73837C] font-mono mr-1.5">{idx + 1}.</span>
+                              {row.anggotaNama}
+                            </p>
+                            <p className="font-mono text-[10px] text-[#73837C] mt-0.5 truncate">
+                              {row.nomorAnggota ? `${row.nomorAnggota} · ` : ''}
+                              {row.kodeList.join(' + ')}
+                            </p>
+                          </div>
+                          <span className={`text-[11px] font-bold whitespace-nowrap shrink-0 ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F6F8F5] px-3 py-2 text-[11px]">
+                          <div className="min-w-0">
+                            <p className="text-[#6B7A73] text-[10px]">Bunga Wajib</p>
+                            <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                              {row.bungaWajib > 0 ? formatRupiah(row.bungaWajib) : '—'}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[#6B7A73] text-[10px]">Bunga Bebas</p>
+                            <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                              {row.bungaBebas > 0 ? formatRupiah(row.bungaBebas) : '—'}
+                            </p>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <p className="text-[#6B7A73] text-[10px]">Total</p>
+                            <p className="font-mono font-bold text-[#0E3B2E] tabular-nums truncate">
+                              {formatRupiah(row.totalBunga)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="text-[#56665F] tabular-nums min-w-0 truncate">
+                            {row.totalDibayar > 0 ? (
+                              <>
+                                Dibayar <strong className="text-[#15803D] font-mono">{formatRupiah(row.totalDibayar)}</strong>
+                                {row.latestPayDate ? ` · ${formatTanggal(row.latestPayDate)}` : ''}
+                              </>
+                            ) : (
+                              <span>Sisa: <strong className="text-[#B91C1C] font-mono">{formatRupiah(row.totalSisa)}</strong></span>
+                            )}
+                          </div>
+
+                          {isAdmin && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {row.totalSisa > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPayDate(getTodayISO());
+                                    setConfirmPayCombined(row);
+                                  }}
+                                  className="px-3 py-1.5 text-[11px] font-semibold bg-[#0E3B2E] text-white rounded-lg active:opacity-90 cursor-pointer whitespace-nowrap"
+                                >
+                                  Lunas
+                                </button>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-[#15803D] pr-0.5">
+                                  Selesai
+                                </span>
+                              )}
+                              {row.totalDibayar > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const paidBills = row.bills.filter(
+                                      (b) => b.bungaDibayar > 0 || Boolean(b.tanggalBayar),
+                                    );
+                                    setEditNewDate(row.latestPayDate || getTodayISO());
+                                    setEditSyncKas(true);
+                                    setEditDateTarget({
+                                      label: `${row.anggotaNama} (${row.kodeList.join(' + ')})`,
+                                      oldDate: row.latestPayDate,
+                                      bills: paidBills,
+                                    });
+                                  }}
+                                  className="w-8 h-8 flex items-center justify-center text-[#56665F] border border-[#E0E5DF] rounded-lg active:bg-[#EEF5F1] cursor-pointer"
+                                  title="Edit tanggal pembayaran"
+                                  aria-label="Edit tanggal pembayaran"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                {combinedRows.length > 0 && (
+                  <div className="bg-[#EEF5F1] px-4 py-3 flex items-center justify-between gap-3 text-xs font-bold text-[#0E3B2E]">
+                    <span>TOTAL PERIODE</span>
+                    <div className="text-right font-mono tabular-nums">
+                      <div>{formatRupiah(stats.totalTagihan)}</div>
+                      <div className="text-[10px] font-semibold text-[#15803D]">
+                        Masuk {formatRupiah(stats.totalDiterima)} · Sisa {formatRupiah(stats.totalTunggakan)}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
@@ -878,8 +1039,134 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             </div>
           ) : (
             /* TABLE: RINCIAN PER JENIS PINJAMAN (WAJIB / BEBAS) */
-            <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
+            <div className="bg-white border border-[#E0E5DF] rounded-2xl sm:rounded-xl overflow-hidden">
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y divide-[#EEF1ED]">
+                {singleTypeBills.length === 0 ? (
+                  <p className="px-4 py-10 text-center text-xs text-[#56665F]">
+                    Tidak ada tagihan {typeFilter === 'WAJIB' ? 'Pinjaman Wajib' : 'Pinjaman Bebas'} pada periode ini.
+                  </p>
+                ) : (
+                  singleTypeBills.map((t, idx) => {
+                    const loan =
+                      t.loanType === 'WAJIB'
+                        ? data.pinjamanWajib.find((w) => w.id === t.loanId)
+                        : data.pinjamanBebas.find((b) => b.id === t.loanId);
+                    const statusLabel =
+                      t.status === 'SUDAH_BAYAR'
+                        ? 'Lunas'
+                        : t.status === 'CICILAN'
+                          ? 'Cicilan'
+                          : 'Belum Bayar';
+                    const statusClass =
+                      t.status === 'SUDAH_BAYAR'
+                        ? 'text-[#15803D]'
+                        : t.status === 'CICILAN'
+                          ? 'text-[#B45309]'
+                          : 'text-[#B91C1C]';
+                    return (
+                      <div key={t.id} className="p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-semibold text-[#17231E] leading-snug">
+                              <span className="text-[#73837C] font-mono mr-1.5">{idx + 1}.</span>
+                              {t.anggotaNama}
+                            </p>
+                            <p className="font-mono text-[10px] text-[#73837C] mt-0.5 truncate">
+                              {memberCodeMap.get(t.anggotaId) ? `${memberCodeMap.get(t.anggotaId)} · ` : ''}
+                              {t.kodePinjaman}
+                            </p>
+                          </div>
+                          <span className={`text-[11px] font-bold whitespace-nowrap shrink-0 ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F6F8F5] px-3 py-2 text-[11px]">
+                          <div className="min-w-0">
+                            <p className="text-[#6B7A73] text-[10px]">Sisa Pokok</p>
+                            <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                              {formatRupiah(t.dasarPokok)}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[#6B7A73] text-[10px]">Bunga 15%</p>
+                            <p className="font-mono font-semibold text-[#967326] tabular-nums truncate">
+                              {formatRupiah(t.nominalBunga)}
+                            </p>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <p className="text-[#6B7A73] text-[10px]">Sisa Bunga</p>
+                            <p className="font-mono font-bold text-[#B91C1C] tabular-nums truncate">
+                              {formatRupiah(t.sisaBunga)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-[#56665F] tabular-nums truncate">
+                            {t.tanggalBayar ? `Bayar: ${formatTanggal(t.tanggalBayar)}` : 'Belum dibayar'}
+                          </span>
+                          {isAdmin && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {t.sisaBunga > 0 && loan ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPayment(loan, t.loanType, 'BAYAR_BUNGA')}
+                                  className="px-3 py-1.5 text-[11px] font-semibold bg-[#0E3B2E] text-white rounded-lg active:opacity-90 cursor-pointer"
+                                >
+                                  Bayar
+                                </button>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-[#15803D]">Selesai</span>
+                              )}
+                              {(t.bungaDibayar > 0 || Boolean(t.tanggalBayar)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditNewDate(t.tanggalBayar || getTodayISO());
+                                    setEditSyncKas(true);
+                                    setEditDateTarget({
+                                      label: `${t.anggotaNama} (${t.kodePinjaman})`,
+                                      oldDate: t.tanggalBayar,
+                                      bills: [t],
+                                    });
+                                  }}
+                                  className="w-8 h-8 flex items-center justify-center text-[#56665F] border border-[#E0E5DF] rounded-lg cursor-pointer"
+                                  aria-label="Edit tanggal pembayaran"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteBill(t)}
+                                className="w-8 h-8 flex items-center justify-center text-[#B91C1C] border border-[#FECACA] bg-[#FEF2F2] rounded-lg cursor-pointer"
+                                aria-label="Hapus tagihan"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                {singleTypeBills.length > 0 && (
+                  <div className="bg-[#EEF5F1] px-4 py-3 flex items-center justify-between gap-3 text-xs font-bold text-[#0E3B2E]">
+                    <span>{typeFilter === 'WAJIB' ? 'TOTAL WAJIB' : 'TOTAL BEBAS'}</span>
+                    <div className="text-right font-mono tabular-nums">
+                      <div>{formatRupiah(singleTypeTotals.totalBunga)}</div>
+                      <div className="text-[10px] font-semibold text-[#56665F]">
+                        Pokok {formatRupiah(singleTypeTotals.totalDasarPokok)}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">

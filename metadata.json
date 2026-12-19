@@ -1,0 +1,6 @@
+{
+  "name": "Keuangan Keluarga Arya Wang Bang Pinatih",
+  "description": "Sistem Administrasi dan Pembukuan Keuangan Keluarga Besar Arya Wang Bang Pinatih",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

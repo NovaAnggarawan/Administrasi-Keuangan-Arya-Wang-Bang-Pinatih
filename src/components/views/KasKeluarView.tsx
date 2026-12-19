@@ -1,0 +1,371 @@
+import { useMemo, useState } from 'react';
+import { Ban, Pencil, Plus, Search, X } from 'lucide-react';
+import {
+  AppDataState,
+  KATEGORI_KAS_KELUAR_LABEL,
+  KasKeluar,
+  KategoriKasKeluar,
+} from '../../types';
+import { cancelKasKeluar, saveKasKeluar } from '../../services/firestoreService';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { formatRupiah, formatTanggal, getTodayISO, parseNonNegativeInt } from '../../utils/format';
+
+interface KasKeluarViewProps {
+  data: AppDataState;
+  isAdmin: boolean;
+  onNotify: (msg: string, tone?: 'success' | 'error') => void;
+}
+
+export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
+  const [search, setSearch] = useState('');
+  const [katFilter, setKatFilter] = useState<'ALL' | KategoriKasKeluar>('ALL');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<KasKeluar | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<KasKeluar | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [tanggal, setTanggal] = useState(getTodayISO());
+  const [kategori, setKategori] = useState<KategoriKasKeluar>('UPACARA_ADAT');
+  const [keperluan, setKeperluan] = useState('');
+  const [jumlah, setJumlah] = useState('');
+  const [keterangan, setKeterangan] = useState('');
+  const [buktiRef, setBuktiRef] = useState('');
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return [...data.kasKeluar]
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+      .filter((k) => (katFilter === 'ALL' ? true : k.kategori === katFilter))
+      .filter(
+        (k) =>
+          !q ||
+          k.keperluan.toLowerCase().includes(q) ||
+          k.keterangan.toLowerCase().includes(q) ||
+          k.buktiRef.toLowerCase().includes(q),
+      );
+  }, [data.kasKeluar, katFilter, search]);
+
+  const totalKeluar = useMemo(
+    () => data.kasKeluar.filter((k) => !k.dibatalkan).reduce((a, b) => a + b.jumlah, 0),
+    [data.kasKeluar],
+  );
+
+  const openAdd = () => {
+    setEditing(null);
+    setTanggal(getTodayISO());
+    setKategori('UPACARA_ADAT');
+    setKeperluan('');
+    setJumlah('');
+    setKeterangan('');
+    setBuktiRef('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (k: KasKeluar) => {
+    setEditing(k);
+    setTanggal(k.tanggal);
+    setKategori(k.kategori);
+    setKeperluan(k.keperluan);
+    setJumlah(String(k.jumlah));
+    setKeterangan(k.keterangan);
+    setBuktiRef(k.buktiRef);
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseNonNegativeInt(jumlah);
+    if (amt <= 0) {
+      onNotify('Jumlah pengeluaran harus lebih dari Rp0.', 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveKasKeluar({
+        id: editing?.id,
+        tanggal,
+        kategori,
+        keperluan,
+        jumlah: amt,
+        keterangan,
+        buktiRef,
+      });
+      setModalOpen(false);
+      onNotify(
+        editing ? 'Pengeluaran berhasil diperbarui.' : 'Pengeluaran baru berhasil dicatat.',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menyimpan pengeluaran.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!cancelTarget) return;
+    setBusy(true);
+    try {
+      await cancelKasKeluar(cancelTarget);
+      onNotify('Transaksi kas keluar berhasil dibatalkan dan saldo kas diperbarui.');
+      setCancelTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal membatalkan pengeluaran.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs text-[#56665F]">Total Pengeluaran Aktif</p>
+          <p className="mt-0.5 font-mono text-2xl font-semibold text-[#B91C1C] tabular-nums">
+            {formatRupiah(totalKeluar)}
+          </p>
+        </div>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0E3B2E] text-white text-sm font-medium hover:bg-[#14503F] cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Kas Keluar
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <Search className="w-4 h-4 text-[#73837C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari keperluan atau nomor bukti..."
+            className="w-full pl-10 pr-4 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
+          />
+        </div>
+        <select
+          value={katFilter}
+          onChange={(e) => setKatFilter(e.target.value as 'ALL' | KategoriKasKeluar)}
+          className="px-3 py-2 bg-white border border-[#D4DCD4] rounded-lg text-sm"
+        >
+          <option value="ALL">Semua Kategori</option>
+          {(Object.keys(KATEGORI_KAS_KELUAR_LABEL) as KategoriKasKeluar[]).map((k) => (
+            <option key={k} value={k}>
+              {KATEGORI_KAS_KELUAR_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
+                <th className="px-5 py-3 font-medium">Tanggal</th>
+                <th className="px-4 py-3 font-medium">Kategori</th>
+                <th className="px-4 py-3 font-medium">Keperluan</th>
+                <th className="px-4 py-3 font-medium">Bukti</th>
+                <th className="px-4 py-3 font-medium">Keterangan</th>
+                <th className="px-4 py-3 font-medium text-right">Jumlah</th>
+                {isAdmin && <th className="px-5 py-3 font-medium text-right">Aksi</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EEF1ED]">
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-[#56665F]">
+                    Belum ada catatan kas keluar.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((k) => (
+                  <tr
+                    key={k.id}
+                    className={`hover:bg-[#FAFBFA] ${k.dibatalkan ? 'opacity-50 line-through' : ''}`}
+                  >
+                    <td className="px-5 py-3 text-xs text-[#56665F] whitespace-nowrap tabular-nums">
+                      {formatTanggal(k.tanggal)}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#56665F] whitespace-nowrap">
+                      {KATEGORI_KAS_KELUAR_LABEL[k.kategori]}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium text-[#17231E]">
+                      {k.keperluan}
+                      {k.isDemo && <span className="ml-1.5 text-[11px] text-[#967326]">(contoh)</span>}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-mono text-[#56665F] whitespace-nowrap">
+                      {k.buktiRef || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#56665F] max-w-xs truncate">
+                      {k.keterangan || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-[#B91C1C] tabular-nums whitespace-nowrap">
+                      {formatRupiah(k.jumlah)}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        {!k.dibatalkan ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(k)}
+                              className="p-1.5 text-[#56665F] hover:text-[#0E3B2E] rounded hover:bg-[#EDF2EC] cursor-pointer"
+                              title="Edit pengeluaran"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCancelTarget(k)}
+                              className="p-1.5 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
+                              title="Batalkan pengeluaran"
+                            >
+                              <Ban className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[#B91C1C]">Dibatalkan</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add/Edit Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="w-full max-w-md bg-white border border-[#E0E5DF] rounded-xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#0E3B2E] text-white">
+              <h3 className="font-display text-xl font-bold">
+                {editing ? 'Edit Kas Keluar' : 'Tambah Kas Keluar'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="text-white/80 hover:text-white p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSave} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#17231E] mb-1">Tanggal</label>
+                  <input
+                    type="date"
+                    required
+                    value={tanggal}
+                    onChange={(e) => setTanggal(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#CFD8D0] rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#17231E] mb-1">Kategori</label>
+                  <select
+                    value={kategori}
+                    onChange={(e) => setKategori(e.target.value as KategoriKasKeluar)}
+                    className="w-full px-3 py-2 border border-[#CFD8D0] rounded-lg text-sm bg-white"
+                  >
+                    {(Object.keys(KATEGORI_KAS_KELUAR_LABEL) as KategoriKasKeluar[]).map((k) => (
+                      <option key={k} value={k}>
+                        {KATEGORI_KAS_KELUAR_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#17231E] mb-1">Keperluan</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={160}
+                  value={keperluan}
+                  onChange={(e) => setKeperluan(e.target.value)}
+                  placeholder="Contoh: Banten Pujawali / Santunan Suka Duka"
+                  className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#17231E] mb-1">
+                    Jumlah Uang (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={jumlah}
+                    onChange={(e) => setJumlah(e.target.value)}
+                    className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm font-mono tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#17231E] mb-1">
+                    No. Bukti / Kwitansi
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={buktiRef}
+                    onChange={(e) => setBuktiRef(e.target.value)}
+                    placeholder="Opsional (mis. KWT-004)"
+                    className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#17231E] mb-1">
+                  Keterangan
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={keterangan}
+                  onChange={(e) => setKeterangan(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-[#CFD8D0] rounded-lg text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E0E5DF]">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium border border-[#D4DCD4] rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 text-sm font-medium bg-[#0E3B2E] text-white rounded-lg hover:bg-[#14503F] cursor-pointer disabled:opacity-60"
+                >
+                  {busy ? 'Menyimpan...' : 'Simpan Pengeluaran'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Batalkan Pengeluaran?"
+        description={`Pengeluaran "${cancelTarget?.keperluan}" sebesar ${formatRupiah(cancelTarget?.jumlah || 0)} akan ditandai dibatalkan sehingga saldo kas otomatis dikoreksi.`}
+        confirmLabel="Ya, Batalkan"
+        busy={busy}
+        onConfirm={handleCancel}
+        onClose={() => setCancelTarget(null)}
+      />
+    </div>
+  );
+}

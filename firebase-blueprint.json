@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna aplikasi dan hak akses (ADMIN atau PEMBACA)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "PEMBACA"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Anggota": {
+      "title": "Anggota",
+      "description": "Data anggota keluarga besar Arya Wang Bang Pinatih",
+      "type": "object",
+      "properties": {
+        "nomorAnggota": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "alamatKelompok": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "telepon": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "statusAktif": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nomorAnggota", "nama", "alamatKelompok", "telepon", "statusAktif", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PinjamanWajib": {
+      "title": "PinjamanWajib",
+      "description": "Pinjaman wajib anggota keluarga dengan bunga 15% per 6 bulan",
+      "type": "object",
+      "properties": {
+        "kodePinjaman": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "anggotaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anggotaNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pokokAwal": { "type": "number" },
+        "sisaPokok": { "type": "number" },
+        "sukuBungaPersen": { "type": "number" },
+        "tanggalMulai": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "tanggalLunas": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "status": { "type": "string", "enum": ["AKTIF", "LUNAS"] },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodePinjaman", "anggotaId", "anggotaNama", "pokokAwal", "sisaPokok", "sukuBungaPersen", "tanggalMulai", "tanggalLunas", "status", "keterangan", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PinjamanBebas": {
+      "title": "PinjamanBebas",
+      "description": "Pinjaman bebas sesuai kesepakatan keluarga dengan bunga 15% per 6 bulan",
+      "type": "object",
+      "properties": {
+        "kodePinjaman": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "anggotaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anggotaNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pokokAwal": { "type": "number" },
+        "sisaPokok": { "type": "number" },
+        "sukuBungaPersen": { "type": "number" },
+        "tanggalPinjam": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "jatuhTempo": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "tanggalLunas": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "status": { "type": "string", "enum": ["AKTIF", "CICILAN", "LUNAS"] },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodePinjaman", "anggotaId", "anggotaNama", "pokokAwal", "sisaPokok", "sukuBungaPersen", "tanggalPinjam", "jatuhTempo", "tanggalLunas", "status", "keterangan", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PeriodePembayaran": {
+      "title": "PeriodePembayaran",
+      "description": "Periode penagihan enam bulan berdasarkan Rahina Anggarkasih Julungwangi",
+      "type": "object",
+      "properties": {
+        "namaPeriode": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tanggalRahina": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "tahun": { "type": "number" },
+        "periodeKe": { "type": "number" },
+        "status": { "type": "string", "enum": ["AKTIF", "SELESAI"] },
+        "catatan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaPeriode", "tanggalRahina", "tahun", "periodeKe", "status", "catatan", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TagihanBunga": {
+      "title": "TagihanBunga",
+      "description": "Tagihan bunga per periode untuk setiap pinjaman wajib atau bebas aktif (tanpa bunga berbunga)",
+      "type": "object",
+      "properties": {
+        "periodeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodeNama": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tanggalRahina": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "loanType": { "type": "string", "enum": ["WAJIB", "BEBAS"] },
+        "loanId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kodePinjaman": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "anggotaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anggotaNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dasarPokok": { "type": "number" },
+        "sukuBungaPersen": { "type": "number" },
+        "nominalBunga": { "type": "number" },
+        "bungaDibayar": { "type": "number" },
+        "sisaBunga": { "type": "number" },
+        "status": { "type": "string", "enum": ["BELUM_BAYAR", "CICILAN", "SUDAH_BAYAR"] },
+        "tanggalBayar": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["periodeId", "periodeNama", "tanggalRahina", "loanType", "loanId", "kodePinjaman", "anggotaId", "anggotaNama", "dasarPokok", "sukuBungaPersen", "nominalBunga", "bungaDibayar", "sisaBunga", "status", "tanggalBayar", "keterangan", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Pembayaran": {
+      "title": "Pembayaran",
+      "description": "Catatan pembayaran bunga, pokok, pelunasan, atau pembayaran gabungan",
+      "type": "object",
+      "properties": {
+        "kodeTransaksi": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "anggotaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anggotaNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jenisTransaksi": { "type": "string", "enum": ["BAYAR_BUNGA", "BAYAR_POKOK", "PELUNASAN", "GABUNGAN"] },
+        "loanType": { "type": "string", "enum": ["WAJIB", "BEBAS", "GABUNGAN"] },
+        "loanId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "nominalPokokWajib": { "type": "number" },
+        "nominalBungaWajib": { "type": "number" },
+        "nominalPokokBebas": { "type": "number" },
+        "nominalBungaBebas": { "type": "number" },
+        "totalBayar": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "dibatalkan": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeTransaksi", "tanggal", "anggotaId", "anggotaNama", "jenisTransaksi", "loanType", "loanId", "nominalPokokWajib", "nominalBungaWajib", "nominalPokokBebas", "nominalBungaBebas", "totalBayar", "keterangan", "dibatalkan", "isDemo", "createdBy", "createdAt"]
+    },
+    "KasMasuk": {
+      "title": "KasMasuk",
+      "description": "Pencatatan kas masuk dengan pemisahan ketat pokok pinjaman dan pendapatan bunga",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "sumber": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kategori": { "type": "string", "enum": ["BUNGA_WAJIB", "BUNGA_BEBAS", "POKOK_WAJIB", "POKOK_BEBAS", "IURAN", "LAINNYA"] },
+        "anggotaId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "anggotaNama": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "jumlah": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "referensiPembayaranId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "dibatalkan": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "sumber", "kategori", "anggotaId", "anggotaNama", "jumlah", "keterangan", "referensiPembayaranId", "dibatalkan", "isDemo", "createdBy", "createdAt"]
+    },
+    "KasKeluar": {
+      "title": "KasKeluar",
+      "description": "Pencatatan kas keluar kegiatan keluarga, upacara adat, sosial, dan lainnya",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "kategori": { "type": "string", "enum": ["KEGIATAN_KELUARGA", "UPACARA_ADAT", "SOSIAL", "ADMINISTRASI", "BANTUAN_ANGGOTA", "LAINNYA"] },
+        "keperluan": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jumlah": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "buktiRef": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "dibatalkan": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "kategori", "keperluan", "jumlah", "keterangan", "buktiRef", "dibatalkan", "isDemo", "createdBy", "createdAt"]
+    },
+    "SaldoKas": {
+      "title": "SaldoKas",
+      "description": "Rekap saldo kas terkini keluarga",
+      "type": "object",
+      "properties": {
+        "saldoAwal": { "type": "number" },
+        "totalKasMasuk": { "type": "number" },
+        "totalKasKeluar": { "type": "number" },
+        "saldoAkhir": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["saldoAwal", "totalKasMasuk", "totalKasKeluar", "saldoAkhir", "updatedAt", "updatedBy"]
+    },
+    "RiwayatTransaksi": {
+      "title": "RiwayatTransaksi",
+      "description": "Jejak audit lengkap seluruh aktivitas keuangan keluarga",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "jenisAktivitas": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entitas": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "referensiId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "anggotaNama": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "nominal": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "aktorEmail": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "jenisAktivitas", "entitas", "referensiId", "anggotaNama", "nominal", "keterangan", "aktorEmail", "isDemo", "createdBy", "createdAt"]
+    },
+    "Pengaturan": {
+      "title": "Pengaturan",
+      "description": "Konfigurasi organisasi, saldo awal, tanggal Rahina Anggarkasih Julungwangi, dan penandatangan laporan",
+      "type": "object",
+      "properties": {
+        "namaOrganisasi": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subjudul": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "saldoAwal": { "type": "number" },
+        "sukuBungaDefault": { "type": "number" },
+        "nextRahinaDate": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "nextRahinaLabel": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "namaKetua": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "namaBendahara": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "namaMengetahui": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["namaOrganisasi", "subjudul", "saldoAwal", "sukuBungaDefault", "nextRahinaDate", "nextRahinaLabel", "namaKetua", "namaBendahara", "namaMengetahui", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Profil dan role pengguna" },
+    "/anggota/{anggotaId}": { "schema": "Anggota", "description": "Sheet Anggota" },
+    "/pinjaman_wajib/{pinjamanId}": { "schema": "PinjamanWajib", "description": "Sheet Pinjaman_Wajib" },
+    "/pinjaman_bebas/{pinjamanId}": { "schema": "PinjamanBebas", "description": "Sheet Pinjaman_Bebas" },
+    "/periode_pembayaran/{periodeId}": { "schema": "PeriodePembayaran", "description": "Sheet Periode_Pembayaran" },
+    "/tagihan_bunga/{tagihanId}": { "schema": "TagihanBunga", "description": "Tagihan bunga per periode Rahina Anggarkasih Julungwangi" },
+    "/pembayaran/{pembayaranId}": { "schema": "Pembayaran", "description": "Sheet Pembayaran" },
+    "/kas_masuk/{kasId}": { "schema": "KasMasuk", "description": "Sheet Kas_Masuk" },
+    "/kas_keluar/{kasId}": { "schema": "KasKeluar", "description": "Sheet Kas_Keluar" },
+    "/saldo_kas/{docId}": { "schema": "SaldoKas", "description": "Sheet Saldo_Kas" },
+    "/riwayat_transaksi/{logId}": { "schema": "RiwayatTransaksi", "description": "Sheet Riwayat_Transaksi" },
+    "/pengaturan/{docId}": { "schema": "Pengaturan", "description": "Sheet Pengaturan" }
+  }
+}

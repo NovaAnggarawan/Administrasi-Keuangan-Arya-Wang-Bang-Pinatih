@@ -1,0 +1,486 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isOptionalDateStr(d) {
+      return d is string && (d.size() == 0 || (d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'novaanggarawan78@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN'
+      );
+    }
+
+    function isMember() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid))
+      );
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && d.role in ['ADMIN', 'PEMBACA']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAnggota(d) {
+      return d.keys().hasAll(['nomorAnggota', 'nama', 'alamatKelompok', 'telepon', 'statusAktif', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['nomorAnggota', 'nama', 'alamatKelompok', 'telepon', 'statusAktif', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(d.nomorAnggota) && d.nomorAnggota.size() <= 32
+        && d.nama is string && d.nama.size() >= 1 && d.nama.size() <= 120
+        && d.alamatKelompok is string && d.alamatKelompok.size() <= 200
+        && d.telepon is string && d.telepon.size() <= 32
+        && d.statusAktif is bool
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPinjamanWajib(d) {
+      return d.keys().hasAll(['kodePinjaman', 'anggotaId', 'anggotaNama', 'pokokAwal', 'sisaPokok', 'sukuBungaPersen', 'tanggalMulai', 'tanggalLunas', 'status', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kodePinjaman', 'anggotaId', 'anggotaNama', 'pokokAwal', 'sisaPokok', 'sukuBungaPersen', 'tanggalMulai', 'tanggalLunas', 'status', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.kodePinjaman is string && d.kodePinjaman.size() >= 1 && d.kodePinjaman.size() <= 40
+        && isValidId(d.anggotaId)
+        && d.anggotaNama is string && d.anggotaNama.size() >= 1 && d.anggotaNama.size() <= 120
+        && d.pokokAwal is number && d.pokokAwal >= 0
+        && d.sisaPokok is number && d.sisaPokok >= 0 && d.sisaPokok <= d.pokokAwal
+        && d.sukuBungaPersen is number && d.sukuBungaPersen >= 0 && d.sukuBungaPersen <= 100
+        && isValidDateStr(d.tanggalMulai)
+        && isOptionalDateStr(d.tanggalLunas)
+        && d.status in ['AKTIF', 'LUNAS']
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPinjamanBebas(d) {
+      return d.keys().hasAll(['kodePinjaman', 'anggotaId', 'anggotaNama', 'pokokAwal', 'sisaPokok', 'sukuBungaPersen', 'tanggalPinjam', 'jatuhTempo', 'tanggalLunas', 'status', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kodePinjaman', 'anggotaId', 'anggotaNama', 'pokokAwal', 'sisaPokok', 'sukuBungaPersen', 'tanggalPinjam', 'jatuhTempo', 'tanggalLunas', 'status', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.kodePinjaman is string && d.kodePinjaman.size() >= 1 && d.kodePinjaman.size() <= 40
+        && isValidId(d.anggotaId)
+        && d.anggotaNama is string && d.anggotaNama.size() >= 1 && d.anggotaNama.size() <= 120
+        && d.pokokAwal is number && d.pokokAwal >= 0
+        && d.sisaPokok is number && d.sisaPokok >= 0 && d.sisaPokok <= d.pokokAwal
+        && d.sukuBungaPersen is number && d.sukuBungaPersen >= 0 && d.sukuBungaPersen <= 100
+        && isValidDateStr(d.tanggalPinjam)
+        && isOptionalDateStr(d.jatuhTempo)
+        && isOptionalDateStr(d.tanggalLunas)
+        && d.status in ['AKTIF', 'CICILAN', 'LUNAS']
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPeriode(d) {
+      return d.keys().hasAll(['namaPeriode', 'tanggalRahina', 'tahun', 'periodeKe', 'status', 'catatan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['namaPeriode', 'tanggalRahina', 'tahun', 'periodeKe', 'status', 'catatan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.namaPeriode is string && d.namaPeriode.size() >= 1 && d.namaPeriode.size() <= 100
+        && isValidDateStr(d.tanggalRahina)
+        && d.tahun is number && d.tahun >= 2000 && d.tahun <= 2200
+        && d.periodeKe is number && d.periodeKe >= 1 && d.periodeKe <= 10
+        && d.status in ['AKTIF', 'SELESAI']
+        && d.catatan is string && d.catatan.size() <= 400
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTagihanBunga(d) {
+      return d.keys().hasAll(['periodeId', 'periodeNama', 'tanggalRahina', 'loanType', 'loanId', 'kodePinjaman', 'anggotaId', 'anggotaNama', 'dasarPokok', 'sukuBungaPersen', 'nominalBunga', 'bungaDibayar', 'sisaBunga', 'status', 'tanggalBayar', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['periodeId', 'periodeNama', 'tanggalRahina', 'loanType', 'loanId', 'kodePinjaman', 'anggotaId', 'anggotaNama', 'dasarPokok', 'sukuBungaPersen', 'nominalBunga', 'bungaDibayar', 'sisaBunga', 'status', 'tanggalBayar', 'keterangan', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(d.periodeId)
+        && d.periodeNama is string && d.periodeNama.size() >= 1 && d.periodeNama.size() <= 100
+        && isValidDateStr(d.tanggalRahina)
+        && d.loanType in ['WAJIB', 'BEBAS']
+        && isValidId(d.loanId)
+        && d.kodePinjaman is string && d.kodePinjaman.size() >= 1 && d.kodePinjaman.size() <= 40
+        && isValidId(d.anggotaId)
+        && d.anggotaNama is string && d.anggotaNama.size() >= 1 && d.anggotaNama.size() <= 120
+        && d.dasarPokok is number && d.dasarPokok >= 0
+        && d.sukuBungaPersen is number && d.sukuBungaPersen >= 0 && d.sukuBungaPersen <= 100
+        && d.nominalBunga is number && d.nominalBunga >= 0
+        && d.bungaDibayar is number && d.bungaDibayar >= 0 && d.bungaDibayar <= d.nominalBunga
+        && d.sisaBunga is number && d.sisaBunga >= 0 && d.sisaBunga <= d.nominalBunga
+        && d.status in ['BELUM_BAYAR', 'CICILAN', 'SUDAH_BAYAR']
+        && isOptionalDateStr(d.tanggalBayar)
+        && d.keterangan is string && d.keterangan.size() <= 300
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPembayaran(d) {
+      return d.keys().hasAll(['kodeTransaksi', 'tanggal', 'anggotaId', 'anggotaNama', 'jenisTransaksi', 'loanType', 'loanId', 'nominalPokokWajib', 'nominalBungaWajib', 'nominalPokokBebas', 'nominalBungaBebas', 'totalBayar', 'keterangan', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['kodeTransaksi', 'tanggal', 'anggotaId', 'anggotaNama', 'jenisTransaksi', 'loanType', 'loanId', 'nominalPokokWajib', 'nominalBungaWajib', 'nominalPokokBebas', 'nominalBungaBebas', 'totalBayar', 'keterangan', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && d.kodeTransaksi is string && d.kodeTransaksi.size() >= 1 && d.kodeTransaksi.size() <= 48
+        && isValidDateStr(d.tanggal)
+        && isValidId(d.anggotaId)
+        && d.anggotaNama is string && d.anggotaNama.size() >= 1 && d.anggotaNama.size() <= 120
+        && d.jenisTransaksi in ['BAYAR_BUNGA', 'BAYAR_POKOK', 'PELUNASAN', 'GABUNGAN']
+        && d.loanType in ['WAJIB', 'BEBAS', 'GABUNGAN']
+        && d.loanId is string && d.loanId.size() <= 128
+        && d.nominalPokokWajib is number && d.nominalPokokWajib >= 0
+        && d.nominalBungaWajib is number && d.nominalBungaWajib >= 0
+        && d.nominalPokokBebas is number && d.nominalPokokBebas >= 0
+        && d.nominalBungaBebas is number && d.nominalBungaBebas >= 0
+        && d.totalBayar is number && d.totalBayar >= 0
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.dibatalkan is bool
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    function isValidKasMasuk(d) {
+      return d.keys().hasAll(['tanggal', 'sumber', 'kategori', 'anggotaId', 'anggotaNama', 'jumlah', 'keterangan', 'referensiPembayaranId', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['tanggal', 'sumber', 'kategori', 'anggotaId', 'anggotaNama', 'jumlah', 'keterangan', 'referensiPembayaranId', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && isValidDateStr(d.tanggal)
+        && d.sumber is string && d.sumber.size() >= 1 && d.sumber.size() <= 120
+        && d.kategori in ['BUNGA_WAJIB', 'BUNGA_BEBAS', 'POKOK_WAJIB', 'POKOK_BEBAS', 'IURAN', 'LAINNYA']
+        && d.anggotaId is string && d.anggotaId.size() <= 128
+        && d.anggotaNama is string && d.anggotaNama.size() <= 120
+        && d.jumlah is number && d.jumlah >= 0
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.referensiPembayaranId is string && d.referensiPembayaranId.size() <= 128
+        && d.dibatalkan is bool
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    function isValidKasKeluar(d) {
+      return d.keys().hasAll(['tanggal', 'kategori', 'keperluan', 'jumlah', 'keterangan', 'buktiRef', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['tanggal', 'kategori', 'keperluan', 'jumlah', 'keterangan', 'buktiRef', 'dibatalkan', 'isDemo', 'createdBy', 'createdAt'])
+        && isValidDateStr(d.tanggal)
+        && d.kategori in ['KEGIATAN_KELUARGA', 'UPACARA_ADAT', 'SOSIAL', 'ADMINISTRASI', 'BANTUAN_ANGGOTA', 'LAINNYA']
+        && d.keperluan is string && d.keperluan.size() >= 1 && d.keperluan.size() <= 160
+        && d.jumlah is number && d.jumlah >= 0
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.buktiRef is string && d.buktiRef.size() <= 200
+        && d.dibatalkan is bool
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    function isValidSaldoKas(d) {
+      return d.keys().hasAll(['saldoAwal', 'totalKasMasuk', 'totalKasKeluar', 'saldoAkhir', 'updatedAt', 'updatedBy'])
+        && d.keys().hasOnly(['saldoAwal', 'totalKasMasuk', 'totalKasKeluar', 'saldoAkhir', 'updatedAt', 'updatedBy'])
+        && d.saldoAwal is number && d.saldoAwal >= 0
+        && d.totalKasMasuk is number && d.totalKasMasuk >= 0
+        && d.totalKasKeluar is number && d.totalKasKeluar >= 0
+        && d.saldoAkhir is number
+        && d.updatedAt is timestamp
+        && d.updatedBy is string && d.updatedBy.size() >= 1 && d.updatedBy.size() <= 128;
+    }
+
+    function isValidRiwayat(d) {
+      return d.keys().hasAll(['tanggal', 'jenisAktivitas', 'entitas', 'referensiId', 'anggotaNama', 'nominal', 'keterangan', 'aktorEmail', 'isDemo', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['tanggal', 'jenisAktivitas', 'entitas', 'referensiId', 'anggotaNama', 'nominal', 'keterangan', 'aktorEmail', 'isDemo', 'createdBy', 'createdAt'])
+        && isValidDateStr(d.tanggal)
+        && d.jenisAktivitas is string && d.jenisAktivitas.size() >= 1 && d.jenisAktivitas.size() <= 64
+        && d.entitas is string && d.entitas.size() >= 1 && d.entitas.size() <= 64
+        && d.referensiId is string && d.referensiId.size() <= 128
+        && d.anggotaNama is string && d.anggotaNama.size() <= 120
+        && d.nominal is number && d.nominal >= 0
+        && d.keterangan is string && d.keterangan.size() <= 500
+        && d.aktorEmail is string && d.aktorEmail.size() >= 1 && d.aktorEmail.size() <= 160
+        && d.isDemo is bool
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPengaturan(d) {
+      return d.keys().hasAll(['namaOrganisasi', 'subjudul', 'saldoAwal', 'sukuBungaDefault', 'nextRahinaDate', 'nextRahinaLabel', 'namaKetua', 'namaBendahara', 'namaMengetahui', 'updatedAt', 'updatedBy'])
+        && d.keys().hasOnly(['namaOrganisasi', 'subjudul', 'saldoAwal', 'sukuBungaDefault', 'nextRahinaDate', 'nextRahinaLabel', 'namaKetua', 'namaBendahara', 'namaMengetahui', 'updatedAt', 'updatedBy'])
+        && d.namaOrganisasi is string && d.namaOrganisasi.size() >= 1 && d.namaOrganisasi.size() <= 140
+        && d.subjudul is string && d.subjudul.size() >= 1 && d.subjudul.size() <= 180
+        && d.saldoAwal is number && d.saldoAwal >= 0
+        && d.sukuBungaDefault is number && d.sukuBungaDefault >= 0 && d.sukuBungaDefault <= 100
+        && isOptionalDateStr(d.nextRahinaDate)
+        && d.nextRahinaLabel is string && d.nextRahinaLabel.size() <= 120
+        && d.namaKetua is string && d.namaKetua.size() <= 120
+        && d.namaBendahara is string && d.namaBendahara.size() <= 120
+        && d.namaMengetahui is string && d.namaMengetahui.size() <= 120
+        && d.updatedAt is timestamp
+        && d.updatedBy is string && d.updatedBy.size() >= 1 && d.updatedBy.size() <= 128;
+    }
+
+    // ---- Startup Connection Test ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Users (PII Isolated) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().role == 'PEMBACA') ||
+          (isBootstrappedAdmin() && isOwner(userId) && incoming().role == 'ADMIN')
+        );
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // ---- Sheet 1: Anggota ----
+    match /anggota/{anggotaId} {
+      allow get: if isValidId(anggotaId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(anggotaId)
+        && isAdmin()
+        && isValidAnggota(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(anggotaId)
+        && isAdmin()
+        && isValidAnggota(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nomorAnggota', 'nama', 'alamatKelompok', 'telepon', 'statusAktif', 'updatedAt']);
+      allow delete: if isValidId(anggotaId) && isAdmin();
+    }
+
+    // ---- Sheet 2: Pinjaman_Wajib ----
+    match /pinjaman_wajib/{pinjamanId} {
+      allow get: if isValidId(pinjamanId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(pinjamanId)
+        && isAdmin()
+        && isValidPinjamanWajib(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pinjamanId)
+        && isAdmin()
+        && isValidPinjamanWajib(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['sisaPokok', 'sukuBungaPersen', 'tanggalLunas', 'status', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(pinjamanId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 3: Pinjaman_Bebas ----
+    match /pinjaman_bebas/{pinjamanId} {
+      allow get: if isValidId(pinjamanId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(pinjamanId)
+        && isAdmin()
+        && isValidPinjamanBebas(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pinjamanId)
+        && isAdmin()
+        && isValidPinjamanBebas(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['sisaPokok', 'sukuBungaPersen', 'jatuhTempo', 'tanggalLunas', 'status', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(pinjamanId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 4: Periode_Pembayaran ----
+    match /periode_pembayaran/{periodeId} {
+      allow get: if isValidId(periodeId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(periodeId)
+        && isAdmin()
+        && isValidPeriode(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(periodeId)
+        && isAdmin()
+        && isValidPeriode(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['namaPeriode', 'tanggalRahina', 'status', 'catatan', 'updatedAt']);
+      allow delete: if isValidId(periodeId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Tagihan Bunga (6-month Rahina Anggarkasih Julungwangi) ----
+    match /tagihan_bunga/{tagihanId} {
+      allow get: if isValidId(tagihanId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(tagihanId)
+        && isAdmin()
+        && isValidTagihanBunga(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tagihanId)
+        && isAdmin()
+        && isValidTagihanBunga(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['bungaDibayar', 'sisaBunga', 'status', 'tanggalBayar', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(tagihanId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 5: Pembayaran ----
+    match /pembayaran/{pembayaranId} {
+      allow get: if isValidId(pembayaranId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(pembayaranId)
+        && isAdmin()
+        && isValidPembayaran(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(pembayaranId)
+        && isAdmin()
+        && isValidPembayaran(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan']);
+      allow delete: if isValidId(pembayaranId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 6: Kas_Masuk ----
+    match /kas_masuk/{kasId} {
+      allow get: if isValidId(kasId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(kasId)
+        && isAdmin()
+        && isValidKasMasuk(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(kasId)
+        && isAdmin()
+        && isValidKasMasuk(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan', 'tanggal', 'sumber', 'kategori', 'jumlah']);
+      allow delete: if isValidId(kasId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 7: Kas_Keluar ----
+    match /kas_keluar/{kasId} {
+      allow get: if isValidId(kasId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(kasId)
+        && isAdmin()
+        && isValidKasKeluar(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(kasId)
+        && isAdmin()
+        && isValidKasKeluar(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan', 'tanggal', 'kategori', 'keperluan', 'jumlah', 'buktiRef']);
+      allow delete: if isValidId(kasId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 8: Saldo_Kas ----
+    match /saldo_kas/{docId} {
+      allow get: if isValidId(docId) && isMember();
+      allow list: if isMember();
+      allow create, update: if isValidId(docId)
+        && isAdmin()
+        && isValidSaldoKas(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---- Sheet 9: Riwayat_Transaksi ----
+    match /riwayat_transaksi/{logId} {
+      allow get: if isValidId(logId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidRiwayat(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // ---- Sheet 10: Pengaturan ----
+    match /pengaturan/{docId} {
+      allow get: if isValidId(docId) && isMember();
+      allow list: if isMember();
+      allow create, update: if isValidId(docId)
+        && isAdmin()
+        && isValidPengaturan(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

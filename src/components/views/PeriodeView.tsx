@@ -1,19 +1,24 @@
 import { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Plus, RefreshCw, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import {
   AppDataState,
   LoanType,
   PeriodePembayaran,
   PinjamanBebas,
   PinjamanWajib,
+  TagihanBunga,
 } from '../../types';
 import {
   createPeriodeAndGenerateBills,
+  deletePeriodeAndBills,
+  deleteTagihanBunga,
   generateMissingBillsForPeriod,
+  payMemberPeriodCombined,
   togglePeriodeStatus,
 } from '../../services/firestoreService';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
-import { formatRupiah, formatTanggal } from '../../utils/format';
+import { formatRupiah, formatTanggal, getTodayISO } from '../../utils/format';
 
 interface PeriodeViewProps {
   data: AppDataState;
@@ -24,6 +29,22 @@ interface PeriodeViewProps {
     loanType: LoanType,
     mode: PaymentMode,
   ) => void;
+}
+
+interface CombinedMemberRow {
+  anggotaId: string;
+  anggotaNama: string;
+  bills: TagihanBunga[];
+  kodeList: string[];
+  dasarPokokWajib: number;
+  dasarPokokBebas: number;
+  bungaWajib: number;
+  bungaBebas: number;
+  totalBunga: number;
+  totalDibayar: number;
+  totalSisa: number;
+  latestPayDate: string;
+  status: 'SUDAH_BAYAR' | 'CICILAN' | 'BELUM_BAYAR';
 }
 
 export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeViewProps) {
@@ -40,29 +61,91 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const [confirmPayCombined, setConfirmPayCombined] = useState<CombinedMemberRow | null>(null);
+  const [payDate, setPayDate] = useState(getTodayISO());
+  const [confirmDeletePeriode, setConfirmDeletePeriode] = useState<PeriodePembayaran | null>(null);
+  const [confirmDeleteBill, setConfirmDeleteBill] = useState<TagihanBunga | null>(null);
+
   const [namaPeriode, setNamaPeriode] = useState('');
   const [tanggalRahina, setTanggalRahina] = useState(data.pengaturan.nextRahinaDate || '');
   const [tahun, setTahun] = useState(String(new Date().getFullYear()));
   const [periodeKe, setPeriodeKe] = useState('1');
   const [catatan, setCatatan] = useState('');
 
-  const periodBills = useMemo(() => {
+  const allBillsInPeriod = useMemo(() => {
     if (!selectedPeriod) return [];
     return data.tagihan
       .filter((t) => t.periodeId === selectedPeriod.id)
-      .filter((t) => (typeFilter === 'ALL' ? true : t.loanType === typeFilter))
       .sort((a, b) => a.anggotaNama.localeCompare(b.anggotaNama));
-  }, [data.tagihan, selectedPeriod, typeFilter]);
+  }, [data.tagihan, selectedPeriod]);
+
+  // Mode "Semua Jenis" -> GABUNGKAN Pinjaman Wajib + Pinjaman Bebas per anggota!
+  const combinedRows = useMemo<CombinedMemberRow[]>(() => {
+    const map = new Map<string, CombinedMemberRow>();
+    for (const t of allBillsInPeriod) {
+      const existing = map.get(t.anggotaId) || {
+        anggotaId: t.anggotaId,
+        anggotaNama: t.anggotaNama,
+        bills: [],
+        kodeList: [],
+        dasarPokokWajib: 0,
+        dasarPokokBebas: 0,
+        bungaWajib: 0,
+        bungaBebas: 0,
+        totalBunga: 0,
+        totalDibayar: 0,
+        totalSisa: 0,
+        latestPayDate: '',
+        status: 'BELUM_BAYAR' as const,
+      };
+      existing.bills.push(t);
+      if (!existing.kodeList.includes(t.kodePinjaman)) existing.kodeList.push(t.kodePinjaman);
+      if (t.loanType === 'WAJIB') {
+        existing.dasarPokokWajib += t.dasarPokok;
+        existing.bungaWajib += t.nominalBunga;
+      } else {
+        existing.dasarPokokBebas += t.dasarPokok;
+        existing.bungaBebas += t.nominalBunga;
+      }
+      existing.totalBunga += t.nominalBunga;
+      existing.totalDibayar += t.bungaDibayar;
+      existing.totalSisa += t.sisaBunga;
+      if (t.tanggalBayar && t.tanggalBayar > existing.latestPayDate) {
+        existing.latestPayDate = t.tanggalBayar;
+      }
+      map.set(t.anggotaId, existing);
+    }
+
+    return Array.from(map.values())
+      .map((row) => ({
+        ...row,
+        status:
+          row.totalSisa === 0 && row.totalBunga > 0
+            ? ('SUDAH_BAYAR' as const)
+            : row.totalDibayar > 0
+              ? ('CICILAN' as const)
+              : ('BELUM_BAYAR' as const),
+      }))
+      .sort((a, b) => a.anggotaNama.localeCompare(b.anggotaNama));
+  }, [allBillsInPeriod]);
+
+  const singleTypeBills = useMemo(() => {
+    if (typeFilter === 'ALL') return [];
+    return allBillsInPeriod.filter((t) => t.loanType === typeFilter);
+  }, [allBillsInPeriod, typeFilter]);
 
   const stats = useMemo(() => {
-    const all = selectedPeriod
-      ? data.tagihan.filter((t) => t.periodeId === selectedPeriod.id)
-      : [];
-    const totalTagihan = all.reduce((a, b) => a + b.nominalBunga, 0);
-    const totalDiterima = all.reduce((a, b) => a + b.bungaDibayar, 0);
-    const totalTunggakan = all.reduce((a, b) => a + b.sisaBunga, 0);
-    return { count: all.length, totalTagihan, totalDiterima, totalTunggakan };
-  }, [data.tagihan, selectedPeriod]);
+    const totalTagihan = allBillsInPeriod.reduce((a, b) => a + b.nominalBunga, 0);
+    const totalDiterima = allBillsInPeriod.reduce((a, b) => a + b.bungaDibayar, 0);
+    const totalTunggakan = allBillsInPeriod.reduce((a, b) => a + b.sisaBunga, 0);
+    return {
+      memberCount: combinedRows.length,
+      billCount: allBillsInPeriod.length,
+      totalTagihan,
+      totalDiterima,
+      totalTunggakan,
+    };
+  }, [allBillsInPeriod, combinedRows.length]);
 
   const activeWajib = useMemo(
     () => data.pinjamanWajib.filter((p) => p.status !== 'LUNAS' && p.sisaPokok > 0),
@@ -97,7 +180,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
       setSelectedId(res.periodeId);
       setModalOpen(false);
       onNotify(
-        `Periode baru dibuat dengan ${res.countGenerated} tagihan bunga aktif (${formatRupiah(res.totalNominal)}).`,
+        `Periode baru dibuat dengan ${res.countGenerated} tagihan bunga 15% aktif (${formatRupiah(res.totalNominal)}).`,
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal membuat periode baru.', 'error');
@@ -141,6 +224,59 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
     }
   };
 
+  const handleConfirmCombinedPay = async () => {
+    if (!confirmPayCombined || !selectedPeriod) return;
+    setBusy(true);
+    try {
+      const res = await payMemberPeriodCombined({
+        tanggal: payDate || getTodayISO(),
+        anggotaId: confirmPayCombined.anggotaId,
+        anggotaNama: confirmPayCombined.anggotaNama,
+        periodeNama: selectedPeriod.namaPeriode,
+        bills: confirmPayCombined.bills,
+        allWajib: data.pinjamanWajib,
+        allBebas: data.pinjamanBebas,
+      });
+      onNotify(
+        `Lunas! Pembayaran gabungan ${confirmPayCombined.anggotaNama} (${formatRupiah(res.totalBayar)}) berhasil dicatat terpisah ke Kas Masuk.`,
+      );
+      setConfirmPayCombined(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal mencatat pelunasan gabungan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeletePeriode = async () => {
+    if (!confirmDeletePeriode) return;
+    setBusy(true);
+    try {
+      await deletePeriodeAndBills(confirmDeletePeriode);
+      onNotify(`Periode "${confirmDeletePeriode.namaPeriode}" beserta tagihannya berhasil dihapus.`);
+      setConfirmDeletePeriode(null);
+      setSelectedId('');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus periode.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteBill = async () => {
+    if (!confirmDeleteBill) return;
+    setBusy(true);
+    try {
+      await deleteTagihanBunga(confirmDeleteBill);
+      onNotify(`Tagihan ${confirmDeleteBill.kodePinjaman} milik ${confirmDeleteBill.anggotaNama} berhasil dihapus.`);
+      setConfirmDeleteBill(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus tagihan.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-white border border-[#E0E5DF] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -149,10 +285,11 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             Periode Pembayaran 6 Bulan — Rahina Anggarkasih Julungwangi
           </h3>
           <p className="mt-1 text-xs text-[#56665F] leading-relaxed">
-            Tanggal jatuh tempo selalu ditetapkan secara manual oleh pengurus sesuai kalender Bali.
-            Membuat periode baru otomatis menghasilkan tagihan bunga <strong>15%</strong> untuk
-            seluruh pinjaman wajib maupun bebas yang masih aktif (tanpa menghapus riwayat periode
-            sebelumnya dan tanpa bunga berbunga).
+            Semua pinjaman (<strong>Wajib &amp; Bebas</strong>) dikenakan bunga{' '}
+            <strong>15% setiap 6 bulan</strong> dari sisa pokok (tanpa bunga berbunga). Saat memilih{' '}
+            <strong>Semua Jenis (Gabungan)</strong>, tagihan Wajib &amp; Bebas per anggota otomatis
+            digabung menjadi 1 baris agar cukup <strong>sekali klik Lunas</strong>, sementara
+            pembukuan Kas Masuk tetap memisahkan Bunga Wajib dan Bunga Bebas.
           </p>
         </div>
         {isAdmin && (
@@ -160,8 +297,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             type="button"
             onClick={() => {
               const y = new Date().getFullYear();
-              const nextKe =
-                data.periode.filter((p) => p.tahun === y).length + 1;
+              const nextKe = data.periode.filter((p) => p.tahun === y).length + 1;
               setTahun(String(y));
               setPeriodeKe(String(nextKe));
               setNamaPeriode(`Rahina Anggarkasih Julungwangi ${y} (Periode ${nextKe})`);
@@ -209,7 +345,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
             </div>
 
             {isAdmin && selectedPeriod && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleSyncMissing}
@@ -226,7 +362,16 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#CFD8D0] rounded-lg hover:bg-[#F2F5F1] cursor-pointer whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {selectedPeriod.status === 'AKTIF' ? 'Tandai Selesai' : 'Aktifkan Kembali'}
+                  {selectedPeriod.status === 'AKTIF' ? 'Tandai Selesai' : 'Aktifkan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeletePeriode(selectedPeriod)}
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-lg hover:bg-[#FEE2E2] cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus Periode
                 </button>
               </div>
             )}
@@ -239,14 +384,16 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
               <p className="mt-1 font-mono text-lg font-semibold text-[#17231E] tabular-nums">
                 {formatRupiah(stats.totalTagihan)}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">{stats.count} tagihan bunga</p>
+              <p className="text-xs text-[#73837C] mt-0.5">
+                {stats.memberCount} anggota · {stats.billCount} pinjaman
+              </p>
             </div>
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
               <p className="text-xs text-[#56665F]">Total Diterima</p>
               <p className="mt-1 font-mono text-lg font-semibold text-[#15803D] tabular-nums">
                 {formatRupiah(stats.totalDiterima)}
               </p>
-              <p className="text-xs text-[#73837C] mt-0.5">Masuk ke pendapatan bunga</p>
+              <p className="text-xs text-[#73837C] mt-0.5">Masuk sebagai pemasukan bunga</p>
             </div>
             <div className="bg-white border border-[#E0E5DF] rounded-xl p-4">
               <p className="text-xs text-[#56665F]">Total Tunggakan</p>
@@ -279,109 +426,320 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                     : 'text-[#56665F] hover:text-[#17231E]'
                 }`}
               >
-                {t === 'ALL' ? 'Semua Jenis' : t === 'WAJIB' ? 'Pinjaman Wajib' : 'Pinjaman Bebas'}
+                {t === 'ALL'
+                  ? 'Semua Jenis (Gabungan Total)'
+                  : t === 'WAJIB'
+                    ? 'Pinjaman Wajib'
+                    : 'Pinjaman Bebas'}
               </button>
             ))}
           </div>
 
-          {/* Billing Table */}
-          <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
-                    <th className="px-4 py-3 font-medium">No</th>
-                    <th className="px-4 py-3 font-medium">Nama Anggota</th>
-                    <th className="px-4 py-3 font-medium">Jenis / Kode</th>
-                    <th className="px-4 py-3 font-medium text-right">Dasar Sisa Pokok</th>
-                    <th className="px-4 py-3 font-medium text-right">Bunga</th>
-                    <th className="px-4 py-3 font-medium text-right">Dibayar</th>
-                    <th className="px-4 py-3 font-medium text-right">Sisa Bunga</th>
-                    <th className="px-4 py-3 font-medium">Tgl. Bayar</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    {isAdmin && <th className="px-4 py-3 font-medium text-right">Aksi</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EEF1ED]">
-                  {periodBills.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-10 text-center text-sm text-[#56665F]">
-                        Tidak ada tagihan bunga pada filter ini.
-                      </td>
+          {/* TABLE: GABUNGAN PER ANGGOTA (when ALL selected) */}
+          {typeFilter === 'ALL' ? (
+            <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
+                      <th className="px-4 py-3 font-medium">No</th>
+                      <th className="px-4 py-3 font-medium">Nama Anggota</th>
+                      <th className="px-4 py-3 font-medium text-right">Bunga Wajib (15%)</th>
+                      <th className="px-4 py-3 font-medium text-right">Bunga Bebas (15%)</th>
+                      <th className="px-4 py-3 font-medium text-right">Total Tagihan</th>
+                      <th className="px-4 py-3 font-medium text-right">Dibayar</th>
+                      <th className="px-4 py-3 font-medium text-right">Sisa Total</th>
+                      <th className="px-4 py-3 font-medium">Tgl. Bayar</th>
+                      <th className="px-4 py-3 font-medium">Status</th>
+                      {isAdmin && <th className="px-4 py-3 font-medium text-right">Aksi</th>}
                     </tr>
-                  ) : (
-                    periodBills.map((t, idx) => {
-                      const loan =
-                        t.loanType === 'WAJIB'
-                          ? data.pinjamanWajib.find((w) => w.id === t.loanId)
-                          : data.pinjamanBebas.find((b) => b.id === t.loanId);
-                      const statusLabel =
-                        t.status === 'SUDAH_BAYAR'
-                          ? '🟢 SUDAH BAYAR'
-                          : t.status === 'CICILAN'
-                            ? '🟡 CICILAN / BELUM LUNAS'
-                            : '🔴 BELUM BAYAR';
-                      const statusClass =
-                        t.status === 'SUDAH_BAYAR'
-                          ? 'text-[#15803D]'
-                          : t.status === 'CICILAN'
-                            ? 'text-[#B45309]'
-                            : 'text-[#B91C1C]';
+                  </thead>
+                  <tbody className="divide-y divide-[#EEF1ED]">
+                    {combinedRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="px-5 py-10 text-center text-sm text-[#56665F]">
+                          Belum ada tagihan pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      combinedRows.map((row, idx) => {
+                        const statusLabel =
+                          row.status === 'SUDAH_BAYAR'
+                            ? '🟢 SUDAH BAYAR'
+                            : row.status === 'CICILAN'
+                              ? '🟡 CICILAN / BELUM LUNAS'
+                              : '🔴 BELUM BAYAR';
+                        const statusClass =
+                          row.status === 'SUDAH_BAYAR'
+                            ? 'text-[#15803D]'
+                            : row.status === 'CICILAN'
+                              ? 'text-[#B45309]'
+                              : 'text-[#B91C1C]';
 
-                      return (
-                        <tr key={t.id} className="hover:bg-[#FAFBFA]">
-                          <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
-                            {idx + 1}
-                          </td>
-                          <td className="px-4 py-3 text-xs font-medium text-[#17231E] whitespace-nowrap">
-                            {t.anggotaNama}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-[#56665F] whitespace-nowrap">
-                            {t.loanType === 'WAJIB' ? 'Wajib' : 'Bebas'} ·{' '}
-                            <span className="font-mono">{t.kodePinjaman}</span>
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs text-[#17231E] tabular-nums whitespace-nowrap">
-                            {formatRupiah(t.dasarPokok)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs text-[#967326] tabular-nums whitespace-nowrap">
-                            {formatRupiah(t.nominalBunga)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs text-[#15803D] tabular-nums whitespace-nowrap">
-                            {formatRupiah(t.bungaDibayar)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-[#17231E] tabular-nums whitespace-nowrap">
-                            {formatRupiah(t.sisaBunga)}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-[#56665F] whitespace-nowrap tabular-nums">
-                            {formatTanggal(t.tanggalBayar)}
-                          </td>
-                          <td className={`px-4 py-3 text-xs font-semibold whitespace-nowrap ${statusClass}`}>
-                            {statusLabel}
-                          </td>
-                          {isAdmin && (
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              {t.sisaBunga > 0 && loan ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenPayment(loan, t.loanType, 'BAYAR_BUNGA')}
-                                  className="px-3 py-1 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
-                                >
-                                  Bayar
-                                </button>
-                              ) : (
-                                <span className="text-[11px] text-[#73837C]">Selesai</span>
-                              )}
+                        return (
+                          <tr key={row.anggotaId} className="hover:bg-[#FAFBFA]">
+                            <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
+                              {idx + 1}
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <p className="text-xs font-semibold text-[#17231E]">
+                                {row.anggotaNama}
+                              </p>
+                              <p className="font-mono text-[11px] text-[#73837C]">
+                                {row.kodeList.join(' + ')}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#56665F] tabular-nums whitespace-nowrap">
+                              {row.bungaWajib > 0 ? formatRupiah(row.bungaWajib) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#56665F] tabular-nums whitespace-nowrap">
+                              {row.bungaBebas > 0 ? formatRupiah(row.bungaBebas) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#0E3B2E] tabular-nums whitespace-nowrap">
+                              {formatRupiah(row.totalBunga)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#15803D] tabular-nums whitespace-nowrap">
+                              {formatRupiah(row.totalDibayar)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-[#17231E] tabular-nums whitespace-nowrap">
+                              {formatRupiah(row.totalSisa)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-[#56665F] whitespace-nowrap tabular-nums">
+                              {formatTanggal(row.latestPayDate)}
+                            </td>
+                            <td className={`px-4 py-3 text-xs font-semibold whitespace-nowrap ${statusClass}`}>
+                              {statusLabel}
+                            </td>
+                            {isAdmin && (
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                {row.totalSisa > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPayDate(getTodayISO());
+                                      setConfirmPayCombined(row);
+                                    }}
+                                    className="px-3 py-1.5 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
+                                  >
+                                    Lunas ({formatRupiah(row.totalSisa)})
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-[#15803D] font-medium">
+                                    Selesai
+                                  </span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {combinedRows.length > 0 && (
+                    <tfoot>
+                      <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
+                        <td colSpan={4} className="px-4 py-3 text-right">
+                          TOTAL PERIODE INI
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatRupiah(stats.totalTagihan)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#15803D] whitespace-nowrap">
+                          {formatRupiah(stats.totalDiterima)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#B91C1C] whitespace-nowrap">
+                          {formatRupiah(stats.totalTunggakan)}
+                        </td>
+                        <td colSpan={isAdmin ? 3 : 2} />
+                      </tr>
+                    </tfoot>
                   )}
-                </tbody>
-              </table>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* TABLE: RINCIAN PER JENIS PINJAMAN (WAJIB / BEBAS) */
+            <div className="bg-white border border-[#E0E5DF] rounded-xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-[#F6F8F5] text-left text-xs text-[#56665F] border-b border-[#E0E5DF]">
+                      <th className="px-4 py-3 font-medium">No</th>
+                      <th className="px-4 py-3 font-medium">Nama Anggota</th>
+                      <th className="px-4 py-3 font-medium">Kode</th>
+                      <th className="px-4 py-3 font-medium text-right">Dasar Sisa Pokok</th>
+                      <th className="px-4 py-3 font-medium text-right">Bunga 15%</th>
+                      <th className="px-4 py-3 font-medium text-right">Dibayar</th>
+                      <th className="px-4 py-3 font-medium text-right">Sisa Bunga</th>
+                      <th className="px-4 py-3 font-medium">Tgl. Bayar</th>
+                      <th className="px-4 py-3 font-medium">Status</th>
+                      {isAdmin && <th className="px-4 py-3 font-medium text-right">Aksi</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EEF1ED]">
+                    {singleTypeBills.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="px-5 py-10 text-center text-sm text-[#56665F]">
+                          Tidak ada tagihan {typeFilter === 'WAJIB' ? 'Pinjaman Wajib' : 'Pinjaman Bebas'} pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      singleTypeBills.map((t, idx) => {
+                        const loan =
+                          t.loanType === 'WAJIB'
+                            ? data.pinjamanWajib.find((w) => w.id === t.loanId)
+                            : data.pinjamanBebas.find((b) => b.id === t.loanId);
+                        const statusLabel =
+                          t.status === 'SUDAH_BAYAR'
+                            ? '🟢 SUDAH BAYAR'
+                            : t.status === 'CICILAN'
+                              ? '🟡 CICILAN / BELUM LUNAS'
+                              : '🔴 BELUM BAYAR';
+                        const statusClass =
+                          t.status === 'SUDAH_BAYAR'
+                            ? 'text-[#15803D]'
+                            : t.status === 'CICILAN'
+                              ? 'text-[#B45309]'
+                              : 'text-[#B91C1C]';
+
+                        return (
+                          <tr key={t.id} className="hover:bg-[#FAFBFA]">
+                            <td className="px-4 py-3 text-xs text-[#56665F] tabular-nums">
+                              {idx + 1}
+                            </td>
+                            <td className="px-4 py-3 text-xs font-medium text-[#17231E] whitespace-nowrap">
+                              {t.anggotaNama}
+                            </td>
+                            <td className="px-4 py-3 text-xs font-mono text-[#56665F] whitespace-nowrap">
+                              {t.kodePinjaman}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#17231E] tabular-nums whitespace-nowrap">
+                              {formatRupiah(t.dasarPokok)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#967326] tabular-nums whitespace-nowrap">
+                              {formatRupiah(t.nominalBunga)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#15803D] tabular-nums whitespace-nowrap">
+                              {formatRupiah(t.bungaDibayar)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-[#17231E] tabular-nums whitespace-nowrap">
+                              {formatRupiah(t.sisaBunga)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-[#56665F] whitespace-nowrap tabular-nums">
+                              {formatTanggal(t.tanggalBayar)}
+                            </td>
+                            <td className={`px-4 py-3 text-xs font-semibold whitespace-nowrap ${statusClass}`}>
+                              {statusLabel}
+                            </td>
+                            {isAdmin && (
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  {t.sisaBunga > 0 && loan ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenPayment(loan, t.loanType, 'BAYAR_BUNGA')}
+                                      className="px-3 py-1 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
+                                    >
+                                      Bayar
+                                    </button>
+                                  ) : (
+                                    <span className="text-[11px] text-[#73837C] mr-1">Selesai</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteBill(t)}
+                                    className="p-1 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
+                                    title="Hapus tagihan ini"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Modal One-Click Combined Pay */}
+      {confirmPayCombined && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="w-full max-w-md bg-white border border-[#E0E5DF] rounded-xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#0E3B2E] text-white">
+              <h3 className="font-display text-xl font-bold">Konfirmasi Lunas Gabungan</h3>
+              <button
+                type="button"
+                onClick={() => setConfirmPayCombined(null)}
+                className="text-white/80 hover:text-white p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4 text-sm">
+              <p className="text-xs text-[#56665F]">
+                Pembayaran bunga gabungan untuk <strong>{confirmPayCombined.anggotaNama}</strong>{' '}
+                pada periode <strong>{selectedPeriod?.namaPeriode}</strong>. Pencatatan di Kas Masuk
+                tetap dipisahkan antara <strong>Bunga Pinjaman Wajib</strong> dan{' '}
+                <strong>Bunga Pinjaman Bebas</strong>.
+              </p>
+              <div className="border border-[#E0E5DF] rounded-lg divide-y divide-[#EEF1ED] text-xs">
+                {confirmPayCombined.bills
+                  .filter((b) => b.sisaBunga > 0)
+                  .map((b) => (
+                    <div key={b.id} className="px-3.5 py-2.5 flex justify-between">
+                      <span>
+                        {b.loanType === 'WAJIB' ? 'Bunga Wajib' : 'Bunga Bebas'} ({b.kodePinjaman})
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatRupiah(b.sisaBunga)}
+                      </span>
+                    </div>
+                  ))}
+                <div className="px-3.5 py-3 flex justify-between bg-[#EEF5F1] text-sm font-bold text-[#0E3B2E]">
+                  <span>Total Dibayar</span>
+                  <span className="font-mono tabular-nums">
+                    {formatRupiah(confirmPayCombined.totalSisa)}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#17231E] mb-1">
+                  Tanggal Pembayaran
+                </label>
+                <input
+                  type="date"
+                  value={payDate}
+                  onChange={(e) => setPayDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#CFD8D0] rounded-lg text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-[#E0E5DF]">
+                <button
+                  type="button"
+                  onClick={() => setConfirmPayCombined(null)}
+                  className="px-4 py-2 text-sm font-medium border border-[#D4DCD4] rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleConfirmCombinedPay}
+                  className="px-5 py-2 text-sm font-semibold bg-[#0E3B2E] text-white rounded-lg hover:bg-[#14503F] cursor-pointer disabled:opacity-60"
+                >
+                  {busy ? 'Memproses...' : 'Konfirmasi Lunas'}
+                </button>
+              </div>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* Modal Create Period */}
@@ -469,7 +827,7 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                 />
               </div>
               <div className="p-3 rounded-lg bg-[#F6F8F5] border border-[#E0E5DF] text-xs text-[#17231E]">
-                Akan menghasilkan tagihan bunga otomatis untuk{' '}
+                Akan menghasilkan tagihan bunga <strong>15%</strong> untuk{' '}
                 <strong>{activeWajib.length} pinjaman wajib</strong> dan{' '}
                 <strong>{activeBebas.length} pinjaman bebas</strong> yang masih aktif.
               </div>
@@ -493,6 +851,26 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeletePeriode)}
+        title="Hapus Periode & Semua Tagihannya?"
+        description={`Periode "${confirmDeletePeriode?.namaPeriode}" beserta seluruh tagihan bunga di dalamnya akan dihapus permanen.`}
+        confirmLabel="Ya, Hapus Periode"
+        busy={busy}
+        onConfirm={handleDeletePeriode}
+        onClose={() => setConfirmDeletePeriode(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteBill)}
+        title="Hapus Tagihan Bunga Ini?"
+        description={`Tagihan ${confirmDeleteBill?.kodePinjaman} milik ${confirmDeleteBill?.anggotaNama} sebesar ${formatRupiah(confirmDeleteBill?.nominalBunga || 0)} akan dihapus permanen.`}
+        confirmLabel="Ya, Hapus"
+        busy={busy}
+        onConfirm={handleDeleteBill}
+        onClose={() => setConfirmDeleteBill(null)}
+      />
     </div>
   );
 }

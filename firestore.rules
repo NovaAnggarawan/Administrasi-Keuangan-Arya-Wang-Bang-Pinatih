@@ -258,6 +258,35 @@ service cloud.firestore {
         && d.updatedBy is string && d.updatedBy.size() >= 1 && d.updatedBy.size() <= 128;
     }
 
+    function isValidLaporanKegiatan(d) {
+      return d.keys().hasAll(['namaKegiatan', 'tanggalMulai', 'tanggalSelesai', 'lokasi', 'penanggungJawab', 'saldoAwal', 'keterangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['namaKegiatan', 'tanggalMulai', 'tanggalSelesai', 'lokasi', 'penanggungJawab', 'saldoAwal', 'keterangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.namaKegiatan is string && d.namaKegiatan.size() >= 1 && d.namaKegiatan.size() <= 150
+        && isValidDateStr(d.tanggalMulai)
+        && isOptionalDateStr(d.tanggalSelesai)
+        && d.lokasi is string && d.lokasi.size() <= 150
+        && d.penanggungJawab is string && d.penanggungJawab.size() <= 120
+        && d.saldoAwal is number && d.saldoAwal >= 0
+        && d.keterangan is string && d.keterangan.size() <= 400
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTransaksiKegiatan(d) {
+      return d.keys().hasAll(['kegiatanId', 'tanggal', 'jenis', 'uraian', 'jumlah', 'keterangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kegiatanId', 'tanggal', 'jenis', 'uraian', 'jumlah', 'keterangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(d.kegiatanId)
+        && isValidDateStr(d.tanggal)
+        && d.jenis in ['PEMASUKAN', 'PENGELUARAN']
+        && d.uraian is string && d.uraian.size() >= 1 && d.uraian.size() <= 200
+        && d.jumlah is number && d.jumlah >= 0
+        && d.keterangan is string && d.keterangan.size() <= 300
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
     // ---- Startup Connection Test ----
     match /test/connection {
       allow get: if true;
@@ -329,7 +358,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['sisaPokok', 'sukuBungaPersen', 'tanggalLunas', 'status', 'keterangan', 'updatedAt']);
-      allow delete: if isValidId(pinjamanId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(pinjamanId) && isAdmin();
     }
 
     // ---- Sheet 3: Pinjaman_Bebas ----
@@ -349,7 +378,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['sisaPokok', 'sukuBungaPersen', 'jatuhTempo', 'tanggalLunas', 'status', 'keterangan', 'updatedAt']);
-      allow delete: if isValidId(pinjamanId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(pinjamanId) && isAdmin();
     }
 
     // ---- Sheet 4: Periode_Pembayaran ----
@@ -369,7 +398,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['namaPeriode', 'tanggalRahina', 'status', 'catatan', 'updatedAt']);
-      allow delete: if isValidId(periodeId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(periodeId) && isAdmin();
     }
 
     // ---- Tagihan Bunga (6-month Rahina Anggarkasih Julungwangi) ----
@@ -389,7 +418,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['bungaDibayar', 'sisaBunga', 'status', 'tanggalBayar', 'keterangan', 'updatedAt']);
-      allow delete: if isValidId(tagihanId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(tagihanId) && isAdmin();
     }
 
     // ---- Sheet 5: Pembayaran ----
@@ -407,7 +436,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan']);
-      allow delete: if isValidId(pembayaranId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(pembayaranId) && isAdmin();
     }
 
     // ---- Sheet 6: Kas_Masuk ----
@@ -425,7 +454,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan', 'tanggal', 'sumber', 'kategori', 'jumlah']);
-      allow delete: if isValidId(kasId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(kasId) && isAdmin();
     }
 
     // ---- Sheet 7: Kas_Keluar ----
@@ -443,7 +472,7 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['dibatalkan', 'keterangan', 'tanggal', 'kategori', 'keperluan', 'jumlah', 'buktiRef']);
-      allow delete: if isValidId(kasId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(kasId) && isAdmin();
     }
 
     // ---- Sheet 8: Saldo_Kas ----
@@ -455,7 +484,7 @@ service cloud.firestore {
         && isValidSaldoKas(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
-      allow delete: if false;
+      allow delete: if isValidId(docId) && isAdmin();
     }
 
     // ---- Sheet 9: Riwayat_Transaksi ----
@@ -468,7 +497,7 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(logId) && isAdmin() && existing().isDemo == true;
+      allow delete: if isValidId(logId) && isAdmin();
     }
 
     // ---- Sheet 10: Pengaturan ----
@@ -481,6 +510,46 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // ---- Laporan Kegiatan Mandiri (terpisah dari kas utama) ----
+    match /laporan_kegiatan/{kegiatanId} {
+      allow get: if isValidId(kegiatanId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(kegiatanId)
+        && isAdmin()
+        && isValidLaporanKegiatan(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(kegiatanId)
+        && isAdmin()
+        && isValidLaporanKegiatan(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['namaKegiatan', 'tanggalMulai', 'tanggalSelesai', 'lokasi', 'penanggungJawab', 'saldoAwal', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(kegiatanId) && isAdmin();
+    }
+
+    match /transaksi_kegiatan/{transaksiId} {
+      allow get: if isValidId(transaksiId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(transaksiId)
+        && isAdmin()
+        && isValidTransaksiKegiatan(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(transaksiId)
+        && isAdmin()
+        && isValidTransaksiKegiatan(incoming())
+        && incoming().kegiatanId == existing().kegiatanId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tanggal', 'jenis', 'uraian', 'jumlah', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(transaksiId) && isAdmin();
     }
   }
 }

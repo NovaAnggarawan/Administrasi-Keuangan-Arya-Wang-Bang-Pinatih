@@ -1,11 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import { AppDataState } from '../../types';
+import { Search, Trash2 } from 'lucide-react';
+import { AppDataState, RiwayatTransaksi } from '../../types';
+import { deleteRiwayatItem } from '../../services/firestoreService';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { formatRupiah, formatTanggal } from '../../utils/format';
 
-export function RiwayatView({ data }: { data: AppDataState }) {
+interface RiwayatViewProps {
+  data: AppDataState;
+  isAdmin: boolean;
+  onNotify: (msg: string, tone?: 'success' | 'error') => void;
+}
+
+export function RiwayatView({ data, isAdmin, onNotify }: RiwayatViewProps) {
   const [search, setSearch] = useState('');
   const [entitasFilter, setEntitasFilter] = useState('ALL');
+  const [deleteTarget, setDeleteTarget] = useState<RiwayatTransaksi | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const entitasOptions = useMemo(() => {
     const s = new Set<string>();
@@ -26,6 +36,20 @@ export function RiwayatView({ data }: { data: AppDataState }) {
           r.aktorEmail.toLowerCase().includes(q),
       );
   }, [data.riwayat, entitasFilter, search]);
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await deleteRiwayatItem(deleteTarget.id);
+      onNotify('Catatan riwayat berhasil dihapus.');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus riwayat.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -65,13 +89,14 @@ export function RiwayatView({ data }: { data: AppDataState }) {
                 <th className="px-4 py-3 font-medium">Anggota</th>
                 <th className="px-4 py-3 font-medium">Keterangan</th>
                 <th className="px-4 py-3 font-medium text-right">Nominal</th>
-                <th className="px-5 py-3 font-medium">Dicatat Oleh</th>
+                <th className="px-4 py-3 font-medium">Dicatat Oleh</th>
+                {isAdmin && <th className="px-5 py-3 font-medium text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EEF1ED]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-[#56665F]">
+                  <td colSpan={isAdmin ? 8 : 7} className="px-5 py-10 text-center text-sm text-[#56665F]">
                     Belum ada riwayat aktivitas.
                   </td>
                 </tr>
@@ -94,9 +119,21 @@ export function RiwayatView({ data }: { data: AppDataState }) {
                     <td className="px-4 py-3 text-right font-mono text-xs text-[#17231E] tabular-nums whitespace-nowrap">
                       {r.nominal > 0 ? formatRupiah(r.nominal) : '—'}
                     </td>
-                    <td className="px-5 py-3 text-xs text-[#73837C] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[#73837C] whitespace-nowrap">
                       {r.aktorEmail}
                     </td>
+                    {isAdmin && (
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(r)}
+                          className="p-1.5 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
+                          title="Hapus catatan riwayat"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -104,6 +141,16 @@ export function RiwayatView({ data }: { data: AppDataState }) {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Catatan Riwayat?"
+        description="Catatan aktivitas ini akan dihapus permanen dari log riwayat."
+        confirmLabel="Ya, Hapus"
+        busy={busy}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

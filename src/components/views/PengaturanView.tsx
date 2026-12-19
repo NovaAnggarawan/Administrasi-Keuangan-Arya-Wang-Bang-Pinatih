@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Database, Save, Shield, Trash2 } from 'lucide-react';
+import { AlertTriangle, Database, Save, Shield, Trash2 } from 'lucide-react';
 import { AppDataState, UserRole } from '../../types';
 import {
   clearDemoData,
+  deleteAllInCollection,
   loadDemoData,
+  resetAllApplicationData,
   savePengaturan,
   updateUserRole,
 } from '../../services/firestoreService';
@@ -37,6 +39,12 @@ export function PengaturanView({
   const [namaMengetahui, setNamaMengetahui] = useState(data.pengaturan.namaMengetahui);
   const [busy, setBusy] = useState(false);
   const [confirmClearDemo, setConfirmClearDemo] = useState(false);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [confirmCategory, setConfirmCategory] = useState<{
+    key: string;
+    label: string;
+    collections: string[];
+  } | null>(null);
 
   useEffect(() => {
     setNamaOrganisasi(data.pengaturan.namaOrganisasi);
@@ -100,6 +108,36 @@ export function PengaturanView({
       onNotify(`${removed} catatan demonstrasi berhasil dihapus.`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal menghapus data demonstrasi.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = async () => {
+    if (!confirmCategory) return;
+    setBusy(true);
+    try {
+      let total = 0;
+      for (const coll of confirmCategory.collections) {
+        total += await deleteAllInCollection(coll);
+      }
+      onNotify(`${total} data pada "${confirmCategory.label}" berhasil dihapus.`);
+      setConfirmCategory(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus data.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetAll = async () => {
+    setBusy(true);
+    try {
+      const total = await resetAllApplicationData();
+      setConfirmResetAll(false);
+      onNotify(`Seluruh ${total} catatan berhasil dihapus dan saldo awal direset ke Rp0.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal mereset aplikasi.', 'error');
     } finally {
       setBusy(false);
     }
@@ -379,6 +417,65 @@ export function PengaturanView({
         </div>
       </div>
 
+      {/* Hapus & Reset Data (Admin Only) */}
+      {isAdmin && (
+        <div className="bg-white border border-[#FECACA] rounded-xl p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-base font-semibold text-[#991B1B]">
+                Hapus Data (Per Bagian atau Semua)
+              </h3>
+              <p className="text-xs text-[#56665F] mt-1 leading-relaxed">
+                Untuk menghapus data <strong>satu per satu</strong>, gunakan ikon tempat sampah
+                pada masing-masing tabel menu (Anggota, Pinjaman Wajib, Pinjaman Bebas, Periode 6
+                Bulan, Kas Masuk, Kas Keluar, Riwayat). Untuk menghapus massal atau mengosongkan
+                seluruh aplikasi, gunakan tombol di bawah ini.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
+            {[
+              { key: 'anggota', label: `Semua Anggota (${data.anggota.length})`, collections: ['anggota'] },
+              { key: 'wajib', label: `Semua Pinjaman Wajib (${data.pinjamanWajib.length})`, collections: ['pinjaman_wajib'] },
+              { key: 'bebas', label: `Semua Pinjaman Bebas (${data.pinjamanBebas.length})`, collections: ['pinjaman_bebas'] },
+              { key: 'periode', label: `Periode & Tagihan (${data.periode.length}/${data.tagihan.length})`, collections: ['periode_pembayaran', 'tagihan_bunga'] },
+              { key: 'masuk', label: `Kas Masuk & Pembayaran (${data.kasMasuk.length})`, collections: ['kas_masuk', 'pembayaran'] },
+              { key: 'keluar', label: `Semua Kas Keluar (${data.kasKeluar.length})`, collections: ['kas_keluar'] },
+              { key: 'riwayat', label: `Semua Riwayat (${data.riwayat.length})`, collections: ['riwayat_transaksi'] },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmCategory(item)}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] hover:bg-[#FEF2F2] hover:border-[#FECACA] text-xs font-medium text-[#17231E] hover:text-[#991B1B] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span className="truncate">{item.label}</span>
+                <Trash2 className="w-3.5 h-3.5 shrink-0 opacity-70" />
+              </button>
+            ))}
+          </div>
+
+          <div className="pt-3 border-t border-[#FEE2E2] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#7F1D1D]">
+              Disarankan mengunduh <strong>Ekspor Excel 10 Sheet</strong> terlebih dahulu sebelum
+              menghapus seluruh data.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmResetAll(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4" />
+              HAPUS SEMUA DATA (RESET TOTAL)
+            </button>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         open={confirmClearDemo}
         title="Hapus Seluruh Data Demonstrasi?"
@@ -387,6 +484,26 @@ export function PengaturanView({
         busy={busy}
         onConfirm={handleClearDemo}
         onClose={() => setConfirmClearDemo(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmCategory)}
+        title={`Hapus ${confirmCategory?.label}?`}
+        description="Seluruh catatan dalam kategori ini akan dihapus permanen dari database dan tidak dapat dikembalikan."
+        confirmLabel="Ya, Hapus Kategori"
+        busy={busy}
+        onConfirm={handleDeleteCategory}
+        onClose={() => setConfirmCategory(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmResetAll}
+        title="Hapus Semua Data & Reset Aplikasi?"
+        description="Semua data anggota, pinjaman wajib, pinjaman bebas, periode 6 bulan, tagihan bunga, kas masuk, kas keluar, dan riwayat transaksi akan dihapus permanen, serta saldo awal direset menjadi Rp0. Nama organisasi dan penandatangan tetap disimpan."
+        confirmLabel="Ya, Hapus Semua"
+        busy={busy}
+        onConfirm={handleResetAll}
+        onClose={() => setConfirmResetAll(false)}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   CalendarDays,
   CheckCircle2,
+  ClipboardList,
   FileText,
   History,
   LayoutDashboard,
@@ -48,6 +49,7 @@ import { ensureUserProfile, loadDemoData } from './services/firestoreService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { PaymentModal, PaymentMode } from './components/PaymentModal';
+import { OfflineIndicator, PWAInstallBanner, PWAInstallButton } from './components/PWAInstallPrompt';
 import { DashboardView } from './components/views/DashboardView';
 import { AnggotaView } from './components/views/AnggotaView';
 import { PinjamanWajibView } from './components/views/PinjamanWajibView';
@@ -56,6 +58,7 @@ import { PeriodeView } from './components/views/PeriodeView';
 import { KasMasukView } from './components/views/KasMasukView';
 import { KasKeluarView } from './components/views/KasKeluarView';
 import { LaporanView } from './components/views/LaporanView';
+import { LaporanKegiatanView } from './components/views/LaporanKegiatanView';
 import { RiwayatView } from './components/views/RiwayatView';
 import { PengaturanView } from './components/views/PengaturanView';
 
@@ -68,6 +71,7 @@ const NAV_ITEMS: Array<{ id: MenuId; label: string; icon: typeof LayoutDashboard
   { id: 'kas_masuk', label: 'Kas Masuk', icon: ArrowDownCircle },
   { id: 'kas_keluar', label: 'Kas Keluar', icon: ArrowUpCircle },
   { id: 'laporan', label: 'Laporan Keuangan', icon: FileText },
+  { id: 'laporan_kegiatan', label: 'Laporan Kegiatan', icon: ClipboardList },
   { id: 'riwayat', label: 'Riwayat Transaksi', icon: History },
   { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
 ];
@@ -313,7 +317,7 @@ function MainApp() {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeMenu) || NAV_ITEMS[0];
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8F5] text-[#17231E]">
+    <div className="min-h-[100dvh] flex bg-[#F6F8F5] text-[#17231E] overflow-x-clip">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -330,17 +334,16 @@ function MainApp() {
       >
         <div className="px-5 py-5 border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full overflow-hidden border border-[#C8A24A]/70 bg-[#09261E] shrink-0 flex items-center justify-center">
+            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#C8A24A]/80 bg-white p-0.5 shrink-0 flex items-center justify-center shadow-sm">
               {!emblemFailed ? (
                 <img
-                  src="/src/assets/images/emblem_pinatih_1797642245226.jpg"
+                  src="/assets/aistudio/image_b992239c.png"
                   alt="Lambang Arya Wang Bang Pinatih"
-                  referrerPolicy="no-referrer"
                   onError={() => setEmblemFailed(true)}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               ) : (
-                <span className="font-display text-sm font-bold text-[#E5CD8A]">AP</span>
+                <span className="font-display text-sm font-bold text-[#0E3B2E]">AP</span>
               )}
             </div>
             <div className="min-w-0">
@@ -385,13 +388,14 @@ function MainApp() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-3">
+        <div className="p-4 border-t border-white/10 space-y-2.5 safe-bottom">
           <div className="text-xs">
             <p className="font-medium text-white truncate">{profile?.displayName || fbUser.email}</p>
             <p className="text-[#DFC88A] truncate mt-0.5">
               {isAdmin ? 'Admin / Bendahara' : 'Pengurus / Pembaca'}
             </p>
           </div>
+          <PWAInstallButton variant="sidebar" />
           <button
             type="button"
             onClick={() => signOutUser()}
@@ -405,24 +409,29 @@ function MainApp() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top bar (clean 3-zone) */}
-        <header className="no-print sticky top-0 z-20 bg-white border-b border-[#E0E5DF] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Top bar (clean 3-zone, phone-safe) */}
+        <header className="no-print sticky top-0 z-20 bg-white border-b border-[#E0E5DF] px-3 sm:px-6 lg:px-8 h-14 sm:h-16 safe-top flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-[#17231E] rounded-lg hover:bg-[#F2F5F1] cursor-pointer"
+              className="lg:hidden p-2 -ml-1 text-[#17231E] rounded-lg hover:bg-[#F2F5F1] cursor-pointer shrink-0"
               aria-label="Buka menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="font-display text-2xl font-bold text-[#0E3B2E] truncate whitespace-nowrap">
+            <h1 className="font-display text-lg sm:text-2xl font-bold text-[#0E3B2E] truncate whitespace-nowrap">
               {currentNav.label}
             </h1>
           </div>
 
-          <div className="hidden sm:flex items-center gap-3 text-xs text-[#56665F] shrink-0 whitespace-nowrap">
-            <span>{isAdmin ? 'Mode Kelola (Admin/Bendahara)' : 'Mode Baca (Pengurus/Pembaca)'}</span>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="sm:hidden">
+              <PWAInstallButton variant="header" />
+            </div>
+            <span className="hidden sm:inline text-xs text-[#56665F] whitespace-nowrap">
+              {isAdmin ? 'Mode Kelola (Admin/Bendahara)' : 'Mode Baca (Pengurus/Pembaca)'}
+            </span>
           </div>
         </header>
 
@@ -501,7 +510,16 @@ function MainApp() {
             <KasKeluarView data={appData} isAdmin={isAdmin} onNotify={notify} />
           )}
           {activeMenu === 'laporan' && <LaporanView data={appData} onNotify={notify} />}
-          {activeMenu === 'riwayat' && <RiwayatView data={appData} />}
+          {activeMenu === 'laporan_kegiatan' && (
+            <LaporanKegiatanView
+              pengaturan={appData.pengaturan}
+              isAdmin={isAdmin}
+              onNotify={notify}
+            />
+          )}
+          {activeMenu === 'riwayat' && (
+            <RiwayatView data={appData} isAdmin={isAdmin} onNotify={notify} />
+          )}
           {activeMenu === 'pengaturan' && (
             <PengaturanView
               data={appData}
@@ -545,6 +563,10 @@ function MainApp() {
           <span className="leading-relaxed">{toast.msg}</span>
         </div>
       )}
+
+      {/* Automatic PWA Install Banner & Offline Indicator */}
+      <PWAInstallBanner />
+      <OfflineIndicator />
     </div>
   );
 }

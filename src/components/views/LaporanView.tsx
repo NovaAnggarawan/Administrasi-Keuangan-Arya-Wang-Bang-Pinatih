@@ -2,25 +2,159 @@ import { useMemo, useState } from 'react';
 import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 import {
   AppDataState,
+  KasMasuk,
   KATEGORI_KAS_KELUAR_LABEL,
   KATEGORI_KAS_MASUK_LABEL,
+  KategoriKasMasuk,
   STATUS_TAGIHAN_LABEL,
 } from '../../types';
 import { DateRangeFilter, getPeriodLabel, matchesDateFilter } from '../../utils/finance';
-import { exportReportPDF, exportToExcel10Sheets } from '../../utils/export';
+import {
+  exportReportPDF,
+  exportToExcel10Sheets,
+  PdfAlign,
+  PdfReportSection,
+} from '../../utils/export';
 import { formatRupiah, formatTanggal, formatTanggalPanjang, getTodayISO } from '../../utils/format';
 
+function getKategoriMasukLabel(kategori: KategoriKasMasuk): string {
+  if (kategori === 'BUNGA_WAJIB') return 'Penerimaan Bunga Pinjaman Wajib (15%)';
+  if (kategori === 'BUNGA_BEBAS') return 'Penerimaan Bunga Pinjaman Bebas (15%)';
+  return KATEGORI_KAS_MASUK_LABEL[kategori] || kategori;
+}
+
+function getSumberLabel(sumber: string, kategori: KategoriKasMasuk, anggotaNama?: string): string {
+  const base = (sumber || '').trim() || getKategoriMasukLabel(kategori);
+  const member = (anggotaNama || '').trim();
+  if (member && !base.toLowerCase().includes(member.toLowerCase())) {
+    return `${base} (${member})`;
+  }
+  return base;
+}
+
+function extractLoanCodes(sumber: string): string[] {
+  const match = sumber.match(/\b((?:PW|PB)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b/gi);
+  if (match && match.length > 0) return match.map((c) => c.toUpperCase());
+  const paren = sumber.match(/\(([^)]+)\)/);
+  if (paren && paren[1]) return [paren[1].trim()];
+  return [];
+}
+
+function formatCombinedLoanCodes(codes: string[]): string {
+  const unique = Array.from(new Set(codes.filter(Boolean)));
+  if (unique.length === 0) return '';
+  if (unique.length === 1) return unique[0];
+
+  const parsed = unique.map((c) => {
+    const m = c.match(/^([A-Za-z]+)(-.+)$/);
+    return m ? { prefix: m[1], suffix: m[2] } : null;
+  });
+
+  if (parsed.every((p) => p !== null && p.suffix === parsed[0]!.suffix)) {
+    const prefixes = parsed.map((p) => p!.prefix);
+    const suffix = parsed[0]!.suffix;
+    const prefixText =
+      prefixes.length === 2
+        ? `${prefixes[0]} dan ${prefixes[1]}`
+        : `${prefixes.slice(0, -1).join(', ')} dan ${prefixes[prefixes.length - 1]}`;
+    return `${prefixText} ${suffix}`;
+  }
+
+  return unique.length === 2
+    ? `${unique[0]} dan ${unique[1]}`
+    : `${unique.slice(0, -1).join(', ')} dan ${unique[unique.length - 1]}`;
+}
+
+function buildMasukRows(list: KasMasuk[]): string[][] {
+  interface MasukEntry {
+    tanggal: string;
+    isBungaGroup: boolean;
+    labelPrefix: string;
+    anggotaNama: string;
+    codes: string[];
+    singleSumber: string;
+    jumlah: number;
+  }
+
+  const result: MasukEntry[] = [];
+  const bungaGroupMap = new Map<string, MasukEntry>();
+
+  for (const k of list) {
+    const isBunga = k.kategori === 'BUNGA_WAJIB' || k.kategori === 'BUNGA_BEBAS';
+    const memberKey = (k.anggotaId || k.anggotaNama || '').trim().toLowerCase();
+
+    if (isBunga && memberKey) {
+      const key = `${k.tanggal}__${memberKey}`;
+      const existing = bungaGroupMap.get(key);
+      const codes = extractLoanCodes(k.sumber || '');
+      const isCicilan = (k.sumber || '').toLowerCase().includes('cicilan');
+
+      if (existing) {
+        existing.jumlah += k.jumlah;
+        existing.codes.push(...codes);
+        if (!isCicilan) existing.labelPrefix = 'Pembayaran Bunga';
+        if (!existing.anggotaNama && k.anggotaNama) existing.anggotaNama = k.anggotaNama.trim();
+      } else {
+        const entry: MasukEntry = {
+          tanggal: k.tanggal,
+          isBungaGroup: true,
+          labelPrefix: isCicilan ? 'Cicilan Bunga' : 'Pembayaran Bunga',
+          anggotaNama: (k.anggotaNama || '').trim(),
+          codes: [...codes],
+          singleSumber: getSumberLabel(k.sumber, k.kategori, k.anggotaNama),
+          jumlah: k.jumlah,
+        };
+        bungaGroupMap.set(key, entry);
+        result.push(entry);
+      }
+    } else {
+      result.push({
+        tanggal: k.tanggal,
+        isBungaGroup: false,
+        labelPrefix: '',
+        anggotaNama: (k.anggotaNama || '').trim(),
+        codes: [],
+        singleSumber: getSumberLabel(k.sumber, k.kategori, k.anggotaNama),
+        jumlah: k.jumlah,
+      });
+    }
+  }
+
+  return result.map((entry, idx) => {
+    let sumberText = entry.singleSumber;
+    if (entry.isBungaGroup) {
+      const uniqueCodes = Array.from(new Set(entry.codes.filter(Boolean)));
+      if (uniqueCodes.length > 1) {
+        const combined = formatCombinedLoanCodes(uniqueCodes);
+        sumberText = entry.anggotaNama
+          ? `${entry.labelPrefix} (${combined}) (${entry.anggotaNama})`
+          : `${entry.labelPrefix} (${combined})`;
+      }
+    }
+    return [String(idx + 1), formatTanggal(entry.tanggal), sumberText, formatRupiah(entry.jumlah)];
+  });
+}
+
+function getKeperluanLabel(keperluan: string, kategoriLabel: string): string {
+  return (keperluan || '').trim() || kategoriLabel;
+}
+
+function isRupiahCell(val: string): boolean {
+  return val.startsWith('Rp') || val.startsWith('-Rp');
+}
+
 type ReportType =
+  | 'REKAPITULASI'
   | 'KAS_MASUK'
   | 'KAS_KELUAR'
   | 'SALDO_KAS'
   | 'PINJAMAN_WAJIB'
   | 'PINJAMAN_BEBAS'
   | 'PEMBAYARAN_BUNGA'
-  | 'TUNGGAKAN'
-  | 'REKAPITULASI';
+  | 'TUNGGAKAN';
 
 const REPORT_TITLES: Record<ReportType, string> = {
+  REKAPITULASI: 'Laporan Rekapitulasi Keuangan Keluarga',
   KAS_MASUK: 'Laporan Kas Masuk',
   KAS_KELUAR: 'Laporan Kas Keluar',
   SALDO_KAS: 'Laporan Saldo Kas',
@@ -28,7 +162,6 @@ const REPORT_TITLES: Record<ReportType, string> = {
   PINJAMAN_BEBAS: 'Laporan Pinjaman Bebas',
   PEMBAYARAN_BUNGA: 'Laporan Pembayaran Bunga',
   TUNGGAKAN: 'Laporan Tunggakan Anggota',
-  REKAPITULASI: 'Laporan Rekapitulasi Keuangan Keluarga',
 };
 
 interface LaporanViewProps {
@@ -55,7 +188,6 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
     const activeMasuk = data.kasMasuk.filter((k) => !k.dibatalkan);
     const activeKeluar = data.kasKeluar.filter((k) => !k.dibatalkan);
 
-    // Hitung saldo awal periode (saldoAwal pengaturan + transaksi sebelum start)
     const masukSebelum = activeMasuk
       .filter((k) => matchesDateFilter(k.tanggal, filter).beforeStart)
       .reduce((a, b) => a + b.jumlah, 0);
@@ -65,84 +197,174 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
     const saldoAwalPeriode = data.pengaturan.saldoAwal + masukSebelum - keluarSebelum;
 
     const masukRange = activeMasuk
-      .filter((k) => matchesDateFilter(k.tanggal, filter).inRange)
+      .filter((k) => k.jumlah > 0 && matchesDateFilter(k.tanggal, filter).inRange)
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
     const keluarRange = activeKeluar
-      .filter((k) => matchesDateFilter(k.tanggal, filter).inRange)
+      .filter((k) => k.jumlah > 0 && matchesDateFilter(k.tanggal, filter).inRange)
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
 
     const totalPemasukan = masukRange.reduce((a, b) => a + b.jumlah, 0);
     const totalPengeluaran = keluarRange.reduce((a, b) => a + b.jumlah, 0);
     const saldoAkhirPeriode = saldoAwalPeriode + totalPemasukan - totalPengeluaran;
 
-    const totalBungaDiterima = masukRange
-      .filter((k) => k.kategori === 'BUNGA_WAJIB' || k.kategori === 'BUNGA_BEBAS')
+    const bungaWajib = masukRange
+      .filter((k) => k.kategori === 'BUNGA_WAJIB')
       .reduce((a, b) => a + b.jumlah, 0);
-    const totalPokokDikembalikan = masukRange
+    const bungaBebas = masukRange
+      .filter((k) => k.kategori === 'BUNGA_BEBAS')
+      .reduce((a, b) => a + b.jumlah, 0);
+    const pokokKembali = masukRange
       .filter((k) => k.kategori === 'POKOK_WAJIB' || k.kategori === 'POKOK_BEBAS')
       .reduce((a, b) => a + b.jumlah, 0);
 
     let columns: string[] = [];
     let rows: string[][] = [];
-    let ringkasanTambahan: Array<{ label: string; value: string }> = [
-      { label: 'Pendapatan Bunga', value: formatRupiah(totalBungaDiterima) },
-      { label: 'Pengembalian Pokok', value: formatRupiah(totalPokokDikembalikan) },
-    ];
+    let columnAligns: PdfAlign[] | undefined;
+    let sections: PdfReportSection[] | undefined;
+    let hasSectionsMode = false;
+    let ringkasanTambahan: Array<{ label: string; value: string }> = [];
 
-    if (reportType === 'KAS_MASUK') {
-      columns = ['No', 'Tanggal', 'Sumber', 'Kategori', 'Anggota', 'Jumlah'];
-      rows = masukRange.map((k, i) => [
-        String(i + 1),
-        formatTanggal(k.tanggal),
-        k.sumber,
-        KATEGORI_KAS_MASUK_LABEL[k.kategori],
-        k.anggotaNama || '—',
-        formatRupiah(k.jumlah),
-      ]);
+    const addIfPositive = (label: string, val: number) => {
+      if (val > 0) {
+        ringkasanTambahan.push({ label, value: formatRupiah(val) });
+      }
+    };
+
+    if (reportType === 'REKAPITULASI') {
+      hasSectionsMode = true;
+      sections = [];
+      let secIndex = 0;
+      const nextLetter = () => String.fromCharCode(65 + secIndex++);
+
+      if (masukRange.length > 0) {
+        sections.push({
+          title: `${nextLetter()}. PEMASUKAN (KAS MASUK)`,
+          columns: ['No', 'Tanggal', 'Sumber Pemasukan', 'Jumlah'],
+          columnAligns: ['center', 'left', 'left', 'right'],
+          columnWidths: { 0: 10, 1: 26, 3: 36 },
+          rows: buildMasukRows(masukRange),
+          footerLabel: 'TOTAL PEMASUKAN',
+          footerValue: formatRupiah(totalPemasukan),
+          accentColor: [21, 128, 61],
+        });
+      }
+
+      if (keluarRange.length > 0) {
+        sections.push({
+          title: `${nextLetter()}. PENGELUARAN (KAS KELUAR)`,
+          columns: ['No', 'Tanggal', 'Keperluan', 'Jumlah'],
+          columnAligns: ['center', 'left', 'left', 'right'],
+          columnWidths: { 0: 10, 1: 26, 3: 36 },
+          rows: keluarRange.map((k, i) => {
+            const katLabel = KATEGORI_KAS_KELUAR_LABEL[k.kategori] || k.kategori;
+            return [
+              String(i + 1),
+              formatTanggal(k.tanggal),
+              getKeperluanLabel(k.keperluan, katLabel),
+              formatRupiah(k.jumlah),
+            ];
+          }),
+          footerLabel: 'TOTAL PENGELUARAN',
+          footerValue: formatRupiah(totalPengeluaran),
+          accentColor: [185, 28, 28],
+        });
+      }
+    } else if (reportType === 'KAS_MASUK') {
+      hasSectionsMode = true;
+      addIfPositive('Penerimaan Bunga Wajib', bungaWajib);
+      addIfPositive('Penerimaan Bunga Bebas', bungaBebas);
+      addIfPositive('Pengembalian Pokok', pokokKembali);
+
+      columns = ['No', 'Tanggal', 'Sumber Pemasukan', 'Jumlah'];
+      columnAligns = ['center', 'left', 'left', 'right'];
+      rows = buildMasukRows(masukRange);
+      sections =
+        rows.length > 0
+          ? [
+              {
+                title: 'A. PEMASUKAN (KAS MASUK)',
+                columns,
+                columnAligns,
+                columnWidths: { 0: 10, 1: 26, 3: 36 },
+                rows,
+                footerLabel: 'TOTAL PEMASUKAN',
+                footerValue: formatRupiah(totalPemasukan),
+                accentColor: [21, 128, 61],
+              },
+            ]
+          : [];
     } else if (reportType === 'KAS_KELUAR') {
-      columns = ['No', 'Tanggal', 'Kategori', 'Keperluan', 'Bukti', 'Jumlah'];
-      rows = keluarRange.map((k, i) => [
-        String(i + 1),
-        formatTanggal(k.tanggal),
-        KATEGORI_KAS_KELUAR_LABEL[k.kategori],
-        k.keperluan,
-        k.buktiRef || '—',
-        formatRupiah(k.jumlah),
-      ]);
-    } else if (reportType === 'SALDO_KAS') {
-      const combined = [
-        ...masukRange.map((k) => ({
-          tgl: k.tanggal,
-          uraian: k.sumber,
-          ket: KATEGORI_KAS_MASUK_LABEL[k.kategori],
-          masuk: k.jumlah,
-          keluar: 0,
-        })),
-        ...keluarRange.map((k) => ({
-          tgl: k.tanggal,
-          uraian: k.keperluan,
-          ket: KATEGORI_KAS_KELUAR_LABEL[k.kategori],
-          masuk: 0,
-          keluar: k.jumlah,
-        })),
-      ].sort((a, b) => a.tgl.localeCompare(b.tgl));
-
-      let running = saldoAwalPeriode;
-      columns = ['Tanggal', 'Uraian', 'Kategori', 'Masuk', 'Keluar', 'Saldo'];
-      rows = combined.map((c) => {
-        running += c.masuk - c.keluar;
+      hasSectionsMode = true;
+      columns = ['No', 'Tanggal', 'Keperluan', 'Jumlah'];
+      columnAligns = ['center', 'left', 'left', 'right'];
+      rows = keluarRange.map((k, i) => {
+        const katLabel = KATEGORI_KAS_KELUAR_LABEL[k.kategori] || k.kategori;
         return [
-          formatTanggal(c.tgl),
-          c.uraian,
-          c.ket,
-          c.masuk > 0 ? formatRupiah(c.masuk) : '—',
-          c.keluar > 0 ? formatRupiah(c.keluar) : '—',
-          formatRupiah(running),
+          String(i + 1),
+          formatTanggal(k.tanggal),
+          getKeperluanLabel(k.keperluan, katLabel),
+          formatRupiah(k.jumlah),
         ];
       });
+      sections =
+        rows.length > 0
+          ? [
+              {
+                title: 'A. PENGELUARAN (KAS KELUAR)',
+                columns,
+                columnAligns,
+                columnWidths: { 0: 10, 1: 26, 3: 36 },
+                rows,
+                footerLabel: 'TOTAL PENGELUARAN',
+                footerValue: formatRupiah(totalPengeluaran),
+                accentColor: [185, 28, 28],
+              },
+            ]
+          : [];
+    } else if (reportType === 'SALDO_KAS') {
+      hasSectionsMode = true;
+      sections = [];
+      let secIndex = 0;
+      const nextLetter = () => String.fromCharCode(65 + secIndex++);
+
+      if (masukRange.length > 0) {
+        sections.push({
+          title: `${nextLetter()}. PEMASUKAN (KAS MASUK)`,
+          columns: ['No', 'Tanggal', 'Sumber Pemasukan', 'Jumlah'],
+          columnAligns: ['center', 'left', 'left', 'right'],
+          columnWidths: { 0: 10, 1: 26, 3: 36 },
+          rows: buildMasukRows(masukRange),
+          footerLabel: 'TOTAL PEMASUKAN',
+          footerValue: formatRupiah(totalPemasukan),
+          accentColor: [21, 128, 61],
+        });
+      }
+
+      if (keluarRange.length > 0) {
+        sections.push({
+          title: `${nextLetter()}. PENGELUARAN (KAS KELUAR)`,
+          columns: ['No', 'Tanggal', 'Keperluan', 'Jumlah'],
+          columnAligns: ['center', 'left', 'left', 'right'],
+          columnWidths: { 0: 10, 1: 26, 3: 36 },
+          rows: keluarRange.map((k, i) => {
+            const katLabel = KATEGORI_KAS_KELUAR_LABEL[k.kategori] || k.kategori;
+            return [
+              String(i + 1),
+              formatTanggal(k.tanggal),
+              getKeperluanLabel(k.keperluan, katLabel),
+              formatRupiah(k.jumlah),
+            ];
+          }),
+          footerLabel: 'TOTAL PENGELUARAN',
+          footerValue: formatRupiah(totalPengeluaran),
+          accentColor: [185, 28, 28],
+        });
+      }
     } else if (reportType === 'PINJAMAN_WAJIB') {
+      const list = data.pinjamanWajib.filter((p) => p.pokokAwal > 0 || p.sisaPokok > 0);
       columns = ['No', 'Kode', 'Nama Anggota', 'Pokok Awal', 'Sisa Pokok', 'Status'];
-      rows = data.pinjamanWajib.map((p, i) => [
+      columnAligns = ['center', 'left', 'left', 'right', 'right', 'center'];
+      rows = list.map((p, i) => [
         String(i + 1),
         p.kodePinjaman,
         p.anggotaNama,
@@ -151,8 +373,10 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
         p.status,
       ]);
     } else if (reportType === 'PINJAMAN_BEBAS') {
+      const list = data.pinjamanBebas.filter((p) => p.pokokAwal > 0 || p.sisaPokok > 0);
       columns = ['No', 'Kode', 'Peminjam', 'Pokok Awal', 'Sisa Pokok', 'Jatuh Tempo', 'Status'];
-      rows = data.pinjamanBebas.map((p, i) => [
+      columnAligns = ['center', 'left', 'left', 'right', 'right', 'left', 'center'];
+      rows = list.map((p, i) => [
         String(i + 1),
         p.kodePinjaman,
         p.anggotaNama,
@@ -162,28 +386,44 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
         p.status,
       ]);
     } else if (reportType === 'PEMBAYARAN_BUNGA') {
+      hasSectionsMode = true;
       const bungaRows = masukRange.filter(
         (k) => k.kategori === 'BUNGA_WAJIB' || k.kategori === 'BUNGA_BEBAS',
       );
-      columns = ['No', 'Tanggal', 'Jenis', 'Anggota', 'Sumber', 'Nominal Bunga'];
-      rows = bungaRows.map((k, i) => [
-        String(i + 1),
-        formatTanggal(k.tanggal),
-        k.kategori === 'BUNGA_WAJIB' ? 'Wajib' : 'Bebas',
-        k.anggotaNama || '—',
-        k.sumber,
-        formatRupiah(k.jumlah),
-      ]);
+      addIfPositive('Penerimaan Bunga Wajib', bungaWajib);
+      addIfPositive('Penerimaan Bunga Bebas', bungaBebas);
+
+      columns = ['No', 'Tanggal', 'Sumber Pemasukan', 'Jumlah'];
+      columnAligns = ['center', 'left', 'left', 'right'];
+      rows = buildMasukRows(bungaRows);
+      sections =
+        rows.length > 0
+          ? [
+              {
+                title: 'A. PENERIMAAN BUNGA (TERMASUK PEMASUKAN)',
+                columns,
+                columnAligns,
+                columnWidths: { 0: 10, 1: 26, 3: 36 },
+                rows,
+                footerLabel: 'TOTAL PENERIMAAN BUNGA',
+                footerValue: formatRupiah(bungaWajib + bungaBebas),
+                accentColor: [21, 128, 61],
+              },
+            ]
+          : [];
     } else if (reportType === 'TUNGGAKAN') {
       const tunggakan = data.tagihan
         .filter((t) => t.sisaBunga > 0)
         .sort((a, b) => a.tanggalRahina.localeCompare(b.tanggalRahina));
       const totalT = tunggakan.reduce((a, b) => a + b.sisaBunga, 0);
-      ringkasanTambahan = [
-        { label: 'Jumlah Tagihan Tertunggak', value: `${tunggakan.length}` },
-        { label: 'Total Tunggakan Bunga', value: formatRupiah(totalT) },
-      ];
+      if (tunggakan.length > 0) {
+        ringkasanTambahan = [
+          { label: 'Jumlah Tagihan Tertunggak', value: `${tunggakan.length}` },
+          { label: 'Total Tunggakan Bunga', value: formatRupiah(totalT) },
+        ];
+      }
       columns = ['No', 'Anggota', 'Jenis / Kode', 'Periode', 'Jatuh Tempo', 'Sisa Bunga', 'Status'];
+      columnAligns = ['center', 'left', 'left', 'left', 'left', 'right', 'center'];
       rows = tunggakan.map((t, i) => [
         String(i + 1),
         t.anggotaNama,
@@ -193,39 +433,6 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
         formatRupiah(t.sisaBunga),
         STATUS_TAGIHAN_LABEL[t.status],
       ]);
-    } else {
-      // REKAPITULASI
-      const wajibAktif = data.pinjamanWajib
-        .filter((p) => p.status !== 'LUNAS')
-        .reduce((a, b) => a + b.sisaPokok, 0);
-      const bebasAktif = data.pinjamanBebas
-        .filter((p) => p.status !== 'LUNAS')
-        .reduce((a, b) => a + b.sisaPokok, 0);
-      const tunggakanBunga = data.tagihan.reduce((a, b) => a + b.sisaBunga, 0);
-      const bungaWajib = masukRange
-        .filter((k) => k.kategori === 'BUNGA_WAJIB')
-        .reduce((a, b) => a + b.jumlah, 0);
-      const bungaBebas = masukRange
-        .filter((k) => k.kategori === 'BUNGA_BEBAS')
-        .reduce((a, b) => a + b.jumlah, 0);
-      const iuranLain = masukRange
-        .filter((k) => k.kategori === 'IURAN' || k.kategori === 'LAINNYA')
-        .reduce((a, b) => a + b.jumlah, 0);
-
-      columns = ['Pos Rekapitulasi', 'Nominal'];
-      rows = [
-        ['Saldo Awal Periode', formatRupiah(saldoAwalPeriode)],
-        ['Penerimaan Bunga Pinjaman Wajib', formatRupiah(bungaWajib)],
-        ['Penerimaan Bunga Pinjaman Bebas', formatRupiah(bungaBebas)],
-        ['Pengembalian Pokok Pinjaman (Dipisahkan dari Bunga)', formatRupiah(totalPokokDikembalikan)],
-        ['Iuran & Pemasukan Lainnya', formatRupiah(iuranLain)],
-        ['Total Pemasukan Periode', formatRupiah(totalPemasukan)],
-        ['Total Pengeluaran Periode', formatRupiah(totalPengeluaran)],
-        ['Saldo Akhir Kas', formatRupiah(saldoAkhirPeriode)],
-        ['Total Sisa Pokok Pinjaman Wajib Aktif', formatRupiah(wajibAktif)],
-        ['Total Sisa Pokok Pinjaman Bebas Aktif', formatRupiah(bebasAktif)],
-        ['Total Tunggakan Bunga (Tanpa Bunga Berbunga)', formatRupiah(tunggakanBunga)],
-      ];
     }
 
     return {
@@ -235,12 +442,15 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
       saldoAkhirPeriode,
       columns,
       rows,
+      columnAligns,
+      sections,
+      hasSectionsMode,
       ringkasanTambahan,
     };
   }, [data, filter, reportType]);
 
-  const handleDownloadPdf = () => {
-    exportReportPDF({
+  const handleDownloadPdf = async () => {
+    await exportReportPDF({
       namaOrganisasi: data.pengaturan.namaOrganisasi,
       subjudul: data.pengaturan.subjudul,
       judulLaporan: REPORT_TITLES[reportType],
@@ -251,6 +461,9 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
       saldoAkhir: report.saldoAkhirPeriode,
       columns: report.columns,
       rows: report.rows,
+      columnAligns: report.columnAligns,
+      sections: report.sections,
+      hasSectionsMode: report.hasSectionsMode,
       namaKetua: data.pengaturan.namaKetua,
       namaBendahara: data.pengaturan.namaBendahara,
       namaMengetahui: data.pengaturan.namaMengetahui,
@@ -422,11 +635,18 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
 
       {/* A4 Institutional Print Preview */}
       <div className="print-area bg-white border border-[#E0E5DF] rounded-xl p-6 sm:p-10 space-y-6">
-        <div className="text-center border-b-2 border-[#0E3B2E] pb-5">
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0E3B2E]">
-            {data.pengaturan.namaOrganisasi}
-          </h2>
-          <p className="text-xs text-[#56665F] mt-1">{data.pengaturan.subjudul}</p>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 border-b-2 border-[#0E3B2E] pb-5">
+          <img
+            src="/assets/aistudio/image_b992239c.png"
+            alt="Logo Arya Wang Bang Pinatih"
+            className="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0"
+          />
+          <div className="text-center sm:text-left">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0E3B2E]">
+              {data.pengaturan.namaOrganisasi}
+            </h2>
+            <p className="text-xs text-[#56665F] mt-1">{data.pengaturan.subjudul}</p>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -437,104 +657,248 @@ export function LaporanView({ data, onNotify }: LaporanViewProps) {
           <p className="text-xs text-[#56665F]">Tanggal Cetak: {formatTanggalPanjang(today)}</p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="border border-[#E0E5DF] rounded-lg p-3 bg-[#F8FAF7]">
-            <p className="text-[#56665F]">Saldo Awal</p>
-            <p className="mt-1 font-mono text-sm font-semibold text-[#17231E] tabular-nums">
+        {/* Saldo Awal Bar (disembunyikan jika 0) */}
+        {report.saldoAwalPeriode !== 0 && (
+          <div className="border border-[#E0E5DF] rounded-lg px-4 py-3 bg-[#F8FAF7] flex items-center justify-between text-xs">
+            <span className="text-[#56665F] font-medium">Saldo Awal Periode</span>
+            <span className="font-mono text-sm font-semibold text-[#17231E] tabular-nums whitespace-nowrap">
               {formatRupiah(report.saldoAwalPeriode)}
-            </p>
+            </span>
           </div>
-          <div className="border border-[#E0E5DF] rounded-lg p-3 bg-[#F8FAF7]">
-            <p className="text-[#56665F]">Total Pemasukan</p>
-            <p className="mt-1 font-mono text-sm font-semibold text-[#15803D] tabular-nums">
-              {formatRupiah(report.totalPemasukan)}
-            </p>
-          </div>
-          <div className="border border-[#E0E5DF] rounded-lg p-3 bg-[#F8FAF7]">
-            <p className="text-[#56665F]">Total Pengeluaran</p>
-            <p className="mt-1 font-mono text-sm font-semibold text-[#B91C1C] tabular-nums">
-              {formatRupiah(report.totalPengeluaran)}
-            </p>
-          </div>
-          <div className="border border-[#0E3B2E]/25 rounded-lg p-3 bg-[#EEF5F1]">
-            <p className="text-[#0E3B2E]">Saldo Akhir</p>
-            <p className="mt-1 font-mono text-sm font-bold text-[#0E3B2E] tabular-nums">
-              {formatRupiah(report.saldoAkhirPeriode)}
-            </p>
-          </div>
-        </div>
+        )}
 
         {report.ringkasanTambahan.length > 0 && (
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#56665F]">
             {report.ringkasanTambahan.map((rt) => (
               <span key={rt.label}>
-                {rt.label}: <strong className="font-mono text-[#17231E]">{rt.value}</strong>
+                {rt.label}:{' '}
+                <strong className="font-mono text-[#17231E] tabular-nums whitespace-nowrap">
+                  {rt.value}
+                </strong>
               </span>
             ))}
           </div>
         )}
 
-        <div className="overflow-x-auto border border-[#E0E5DF] rounded-lg">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="bg-[#0E3B2E] text-white text-left">
-                {report.columns.map((c) => (
-                  <th key={c} className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                    {c}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EEF1ED]">
-              {report.rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={report.columns.length}
-                    className="px-4 py-8 text-center text-[#56665F]"
-                  >
-                    Tidak ada transaksi pada periode laporan ini.
-                  </td>
+        {/* SEPARATED SECTIONS (Pemasukan & Pengeluaran saja, tanpa bagian kosong) */}
+        {report.hasSectionsMode ? (
+          report.sections && report.sections.length > 0 ? (
+            <div className="space-y-6">
+              {report.sections.map((sec) => {
+                const headerBg =
+                  sec.accentColor && sec.accentColor[0] === 21
+                    ? 'bg-[#15803D]'
+                    : sec.accentColor && sec.accentColor[0] === 185
+                      ? 'bg-[#B91C1C]'
+                      : 'bg-[#0E3B2E]';
+                const footerText =
+                  sec.accentColor && sec.accentColor[0] === 21
+                    ? 'text-[#15803D]'
+                    : sec.accentColor && sec.accentColor[0] === 185
+                      ? 'text-[#B91C1C]'
+                      : 'text-[#0E3B2E]';
+                const aligns =
+                  sec.columnAligns ||
+                  sec.columns.map((_, idx) => (idx === sec.columns.length - 1 ? 'right' : 'left'));
+                const alignClass = (al?: PdfAlign) =>
+                  al === 'right' ? 'text-right' : al === 'center' ? 'text-center' : 'text-left';
+
+                return (
+                  <div key={sec.title} className="space-y-2">
+                    <h4 className={`text-xs font-bold tracking-wide ${footerText}`}>{sec.title}</h4>
+                    <div className="overflow-x-auto border border-[#E0E5DF] rounded-lg">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className={`${headerBg} text-white`}>
+                            {sec.columns.map((c, idx) => (
+                              <th
+                                key={c}
+                                className={`px-3.5 py-2.5 font-medium whitespace-nowrap ${alignClass(aligns[idx])}`}
+                              >
+                                {c}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EEF1ED]">
+                          {sec.rows.map((r, rIdx) => (
+                            <tr key={rIdx} className="odd:bg-white even:bg-[#FAFBFA]">
+                              {r.map((cell, cIdx) => (
+                                <td
+                                  key={cIdx}
+                                  className={`px-3.5 py-2.5 text-[#17231E] ${alignClass(aligns[cIdx])} ${
+                                    isRupiahCell(cell)
+                                      ? 'font-mono tabular-nums whitespace-nowrap'
+                                      : ''
+                                  }`}
+                                >
+                                  {cell}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                        {sec.footerLabel && sec.footerValue && (
+                          <tfoot>
+                            <tr
+                              className={`bg-[#F4F7F4] border-t border-[#D6DED6] font-bold ${footerText}`}
+                            >
+                              <td
+                                colSpan={Math.max(1, sec.columns.length - 1)}
+                                className="px-3.5 py-2.5 text-right"
+                              >
+                                {sec.footerLabel}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {sec.footerValue}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="border border-[#E0E5DF] bg-[#FAFBFA] rounded-lg px-4 py-7 text-center text-xs text-[#56665F]">
+              Tidak ada transaksi bernilai pada periode laporan ini.
+            </div>
+          )
+        ) : (
+          <div className="overflow-x-auto border border-[#E0E5DF] rounded-lg">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-[#0E3B2E] text-white">
+                  {report.columns.map((c, idx) => {
+                    const al = report.columnAligns?.[idx];
+                    const cls =
+                      al === 'right' ? 'text-right' : al === 'center' ? 'text-center' : 'text-left';
+                    return (
+                      <th key={c} className={`px-3.5 py-2.5 font-medium whitespace-nowrap ${cls}`}>
+                        {c}
+                      </th>
+                    );
+                  })}
                 </tr>
-              ) : (
-                report.rows.map((r, rIdx) => (
-                  <tr key={rIdx} className="odd:bg-white even:bg-[#FAFBFA]">
-                    {r.map((cell, cIdx) => (
-                      <td
-                        key={cIdx}
-                        className={`px-3.5 py-2.5 text-[#17231E] ${
-                          cell.startsWith('Rp') ? 'font-mono tabular-nums whitespace-nowrap' : ''
-                        }`}
-                      >
-                        {cell}
-                      </td>
-                    ))}
+              </thead>
+              <tbody className="divide-y divide-[#EEF1ED]">
+                {report.rows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={report.columns.length}
+                      className="px-4 py-8 text-center text-[#56665F]"
+                    >
+                      Tidak ada data pada periode laporan ini.
+                    </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  report.rows.map((r, rIdx) => (
+                    <tr key={rIdx} className="odd:bg-white even:bg-[#FAFBFA]">
+                      {r.map((cell, cIdx) => {
+                        const al = report.columnAligns?.[cIdx];
+                        const cls =
+                          al === 'right'
+                            ? 'text-right'
+                            : al === 'center'
+                              ? 'text-center'
+                              : 'text-left';
+                        return (
+                          <td
+                            key={cIdx}
+                            className={`px-3.5 py-2.5 text-[#17231E] ${cls} ${
+                              isRupiahCell(cell) ? 'font-mono tabular-nums whitespace-nowrap' : ''
+                            }`}
+                          >
+                            {cell}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* TOTAL PEMASUKAN, TOTAL PENGELUARAN (jika ada), DAN SALDO AKHIR KAS (CETAK TEBAL, PALING BAWAH) */}
+        <div className="border border-[#CFD8D0] rounded-lg overflow-hidden">
+          {(report.totalPemasukan > 0 || report.totalPengeluaran > 0) && (
+            <>
+              <div
+                className={`grid grid-cols-1 ${
+                  report.totalPemasukan > 0 && report.totalPengeluaran > 0
+                    ? 'sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#E0E5DF]'
+                    : ''
+                } bg-[#F8FAF7] text-xs`}
+              >
+                {report.totalPemasukan > 0 && (
+                  <div className="px-4 py-3 flex items-center justify-between gap-3">
+                    <span className="font-semibold text-[#15803D]">Total Pemasukan</span>
+                    <span className="font-mono text-sm font-bold text-[#15803D] tabular-nums whitespace-nowrap">
+                      {formatRupiah(report.totalPemasukan)}
+                    </span>
+                  </div>
+                )}
+                {report.totalPengeluaran > 0 && (
+                  <div className="px-4 py-3 flex items-center justify-between gap-3">
+                    <span className="font-semibold text-[#B91C1C]">Total Pengeluaran</span>
+                    <span className="font-mono text-sm font-bold text-[#B91C1C] tabular-nums whitespace-nowrap">
+                      {formatRupiah(report.totalPengeluaran)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="px-4 py-2 bg-white border-t border-[#E0E5DF] text-[11px] text-[#56665F] tabular-nums">
+                Perhitungan:{' '}
+                {[
+                  report.saldoAwalPeriode !== 0
+                    ? `Saldo Awal (${formatRupiah(report.saldoAwalPeriode)})`
+                    : '',
+                  report.totalPemasukan > 0
+                    ? `${report.saldoAwalPeriode !== 0 ? '+ ' : ''}Total Pemasukan (${formatRupiah(report.totalPemasukan)})`
+                    : '',
+                  report.totalPengeluaran > 0
+                    ? `${
+                        report.saldoAwalPeriode !== 0 || report.totalPemasukan > 0 ? '− ' : '−'
+                      }Total Pengeluaran (${formatRupiah(report.totalPengeluaran)})`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </div>
+            </>
+          )}
+          <div className="px-5 py-4 bg-[#0E3B2E] text-white flex items-center justify-between gap-4">
+            <span className="text-sm sm:text-base font-bold tracking-wide">SALDO AKHIR KAS</span>
+            <span className="font-mono text-lg sm:text-xl font-bold text-[#E5CD8A] tabular-nums whitespace-nowrap">
+              {formatRupiah(report.saldoAkhirPeriode)}
+            </span>
+          </div>
         </div>
 
         {/* Signature Blocks */}
-        <div className="pt-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-center text-xs text-[#17231E]">
+        <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-8 text-center text-xs text-[#17231E]">
           <div>
             <p className="text-[#56665F]">Mengetahui,</p>
             <div className="h-16" />
-            <p className="border-t border-[#9CA9A2] pt-1.5 font-semibold inline-block min-w-[160px]">
+            <p className="border-b border-[#9CA9A2] pb-1 font-semibold inline-block min-w-[160px]">
               {data.pengaturan.namaMengetahui || '( .......................... )'}
             </p>
           </div>
           <div>
             <p className="text-[#56665F]">Ketua / Pengurus,</p>
             <div className="h-16" />
-            <p className="border-t border-[#9CA9A2] pt-1.5 font-semibold inline-block min-w-[160px]">
+            <p className="border-b border-[#9CA9A2] pb-1 font-semibold inline-block min-w-[160px]">
               {data.pengaturan.namaKetua || '( .......................... )'}
             </p>
           </div>
           <div>
             <p className="text-[#56665F]">Bendahara,</p>
             <div className="h-16" />
-            <p className="border-t border-[#9CA9A2] pt-1.5 font-semibold inline-block min-w-[160px]">
+            <p className="border-b border-[#9CA9A2] pb-1 font-semibold inline-block min-w-[160px]">
               {data.pengaturan.namaBendahara || '( .......................... )'}
             </p>
           </div>

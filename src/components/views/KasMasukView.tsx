@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Ban, Plus, Search, X } from 'lucide-react';
+import { Ban, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   AppDataState,
   KATEGORI_KAS_MASUK_LABEL,
   KasMasuk,
   KategoriKasMasuk,
 } from '../../types';
-import { cancelKasMasuk, saveKasMasukManual } from '../../services/firestoreService';
+import {
+  cancelKasMasuk,
+  deleteKasMasukPermanent,
+  saveKasMasukManual,
+} from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { formatRupiah, formatTanggal, getTodayISO, parseNonNegativeInt } from '../../utils/format';
 
@@ -21,6 +25,7 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
   const [katFilter, setKatFilter] = useState<'ALL' | KategoriKasMasuk>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<KasMasuk | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<KasMasuk | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [tanggal, setTanggal] = useState(getTodayISO());
@@ -95,6 +100,20 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
       setCancelTarget(null);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal membatalkan kas masuk.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await deleteKasMasukPermanent(deleteTarget);
+      onNotify('Transaksi kas masuk berhasil dihapus permanen.');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus kas masuk.', 'error');
     } finally {
       setBusy(false);
     }
@@ -226,18 +245,28 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
                     </td>
                     {isAdmin && (
                       <td className="px-5 py-3 text-right whitespace-nowrap">
-                        {!k.dibatalkan ? (
+                        <div className="inline-flex items-center gap-1">
+                          {!k.dibatalkan ? (
+                            <button
+                              type="button"
+                              onClick={() => setCancelTarget(k)}
+                              className="p-1.5 text-[#56665F] hover:text-[#B45309] rounded hover:bg-[#FFFBEB] cursor-pointer"
+                              title="Batalkan transaksi"
+                            >
+                              <Ban className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-[#B91C1C] mr-1">Batal</span>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setCancelTarget(k)}
+                            onClick={() => setDeleteTarget(k)}
                             className="p-1.5 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
-                            title="Batalkan transaksi"
+                            title="Hapus permanen"
                           >
-                            <Ban className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
-                        ) : (
-                          <span className="text-[11px] text-[#B91C1C]">Dibatalkan</span>
-                        )}
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -375,6 +404,15 @@ export function KasMasukView({ data, isAdmin, onNotify }: KasMasukViewProps) {
         busy={busy}
         onConfirm={handleCancel}
         onClose={() => setCancelTarget(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Permanen Kas Masuk?"
+        description={`Transaksi "${deleteTarget?.sumber}" sebesar ${formatRupiah(deleteTarget?.jumlah || 0)} akan dihapus permanen dari pembukuan.`}
+        confirmLabel="Ya, Hapus Permanen"
+        busy={busy}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteTarget(null)}
       />
     </div>
   );

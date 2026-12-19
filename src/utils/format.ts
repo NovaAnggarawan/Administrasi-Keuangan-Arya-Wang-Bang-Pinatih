@@ -1,10 +1,3 @@
-const RUPIAH_FORMATTER = new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
-
 const NUMBER_FORMATTER = new Intl.NumberFormat('id-ID', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 0,
@@ -42,12 +35,12 @@ const BULAN_INDO_PANJANG = [
 
 export function formatRupiah(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
-  return RUPIAH_FORMATTER.format(safe).replace(/\s/g, '');
+  const formatted = NUMBER_FORMATTER.format(Math.abs(safe));
+  return safe < 0 ? `-Rp\u00A0${formatted}` : `Rp\u00A0${formatted}`;
 }
 
 export function formatRupiahSpaced(amount: number): string {
-  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
-  return `Rp ${NUMBER_FORMATTER.format(safe)}`;
+  return formatRupiah(amount);
 }
 
 export function formatNumber(amount: number): string {

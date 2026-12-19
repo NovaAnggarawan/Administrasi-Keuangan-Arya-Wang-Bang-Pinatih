@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Ban, Pencil, Plus, Search, X } from 'lucide-react';
+import { Ban, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   AppDataState,
   KATEGORI_KAS_KELUAR_LABEL,
   KasKeluar,
   KategoriKasKeluar,
 } from '../../types';
-import { cancelKasKeluar, saveKasKeluar } from '../../services/firestoreService';
+import {
+  cancelKasKeluar,
+  deleteKasKeluarPermanent,
+  saveKasKeluar,
+} from '../../services/firestoreService';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { formatRupiah, formatTanggal, getTodayISO, parseNonNegativeInt } from '../../utils/format';
 
@@ -22,6 +26,7 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<KasKeluar | null>(null);
   const [cancelTarget, setCancelTarget] = useState<KasKeluar | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<KasKeluar | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [tanggal, setTanggal] = useState(getTodayISO());
@@ -96,6 +101,20 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal menyimpan pengeluaran.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await deleteKasKeluarPermanent(deleteTarget);
+      onNotify('Transaksi kas keluar berhasil dihapus permanen.');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus kas keluar.', 'error');
     } finally {
       setBusy(false);
     }
@@ -209,28 +228,38 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
                     </td>
                     {isAdmin && (
                       <td className="px-5 py-3 text-right whitespace-nowrap">
-                        {!k.dibatalkan ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(k)}
-                              className="p-1.5 text-[#56665F] hover:text-[#0E3B2E] rounded hover:bg-[#EDF2EC] cursor-pointer"
-                              title="Edit pengeluaran"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setCancelTarget(k)}
-                              className="p-1.5 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
-                              title="Batalkan pengeluaran"
-                            >
-                              <Ban className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-[#B91C1C]">Dibatalkan</span>
-                        )}
+                        <div className="inline-flex items-center gap-1">
+                          {!k.dibatalkan ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(k)}
+                                className="p-1.5 text-[#56665F] hover:text-[#0E3B2E] rounded hover:bg-[#EDF2EC] cursor-pointer"
+                                title="Edit pengeluaran"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCancelTarget(k)}
+                                className="p-1.5 text-[#56665F] hover:text-[#B45309] rounded hover:bg-[#FFFBEB] cursor-pointer"
+                                title="Batalkan pengeluaran"
+                              >
+                                <Ban className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-[#B91C1C] mr-1">Batal</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(k)}
+                            className="p-1.5 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
+                            title="Hapus permanen"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -365,6 +394,15 @@ export function KasKeluarView({ data, isAdmin, onNotify }: KasKeluarViewProps) {
         busy={busy}
         onConfirm={handleCancel}
         onClose={() => setCancelTarget(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Permanen Kas Keluar?"
+        description={`Pengeluaran "${deleteTarget?.keperluan}" sebesar ${formatRupiah(deleteTarget?.jumlah || 0)} akan dihapus permanen dari pembukuan.`}
+        confirmLabel="Ya, Hapus Permanen"
+        busy={busy}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteTarget(null)}
       />
     </div>
   );

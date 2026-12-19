@@ -236,6 +236,41 @@
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },
       "required": ["namaOrganisasi", "subjudul", "saldoAwal", "sukuBungaDefault", "nextRahinaDate", "nextRahinaLabel", "namaKetua", "namaBendahara", "namaMengetahui", "updatedAt", "updatedBy"]
+    },
+    "LaporanKegiatan": {
+      "title": "LaporanKegiatan",
+      "description": "Laporan kegiatan mandiri yang terpisah dari kas keuangan utama keluarga",
+      "type": "object",
+      "properties": {
+        "namaKegiatan": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "tanggalMulai": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "tanggalSelesai": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "lokasi": { "type": "string", "minLength": 0, "maxLength": 150 },
+        "penanggungJawab": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "saldoAwal": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaKegiatan", "tanggalMulai", "tanggalSelesai", "lokasi", "penanggungJawab", "saldoAwal", "keterangan", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TransaksiKegiatan": {
+      "title": "TransaksiKegiatan",
+      "description": "Catatan pemasukan dan pengeluaran harian untuk suatu laporan kegiatan mandiri",
+      "type": "object",
+      "properties": {
+        "kegiatanId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "jenis": { "type": "string", "enum": ["PEMASUKAN", "PENGELUARAN"] },
+        "uraian": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "jumlah": { "type": "number" },
+        "keterangan": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kegiatanId", "tanggal", "jenis", "uraian", "jumlah", "keterangan", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -250,6 +285,8 @@
     "/kas_keluar/{kasId}": { "schema": "KasKeluar", "description": "Sheet Kas_Keluar" },
     "/saldo_kas/{docId}": { "schema": "SaldoKas", "description": "Sheet Saldo_Kas" },
     "/riwayat_transaksi/{logId}": { "schema": "RiwayatTransaksi", "description": "Sheet Riwayat_Transaksi" },
-    "/pengaturan/{docId}": { "schema": "Pengaturan", "description": "Sheet Pengaturan" }
+    "/pengaturan/{docId}": { "schema": "Pengaturan", "description": "Sheet Pengaturan" },
+    "/laporan_kegiatan/{kegiatanId}": { "schema": "LaporanKegiatan", "description": "Laporan kegiatan mandiri" },
+    "/transaksi_kegiatan/{transaksiId}": { "schema": "TransaksiKegiatan", "description": "Rincian pemasukan dan pengeluaran harian kegiatan" }
   }
 }

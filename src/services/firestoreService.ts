@@ -1131,21 +1131,225 @@ export async function clearDemoData() {
   ];
 
   try {
-    const batch = writeBatch(db);
     let count = 0;
     for (const coll of collections) {
       const q = query(collection(db, coll), where('isDemo', '==', true));
       const snap = await getDocs(q);
-      for (const d of snap.docs) {
-        batch.delete(d.ref);
-        count++;
-      }
-    }
-    if (count > 0) {
-      await batch.commit();
+      count += await deleteDocsInChunks(snap.docs.map((d) => d.ref));
     }
     return count;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'clear_demo_data');
   }
+}
+
+async function deleteDocsInChunks(refs: Array<ReturnType<typeof doc>>): Promise<number> {
+  const CHUNK_SIZE = 400;
+  let total = 0;
+  for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+    const chunk = refs.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const ref of chunk) batch.delete(ref);
+    await batch.commit();
+    total += chunk.length;
+  }
+  return total;
+}
+
+// ---- HAPUS DATA 1 PER SATU ----
+export async function deletePinjaman(loanType: LoanType, loan: PinjamanWajib | PinjamanBebas) {
+  const coll = loanType === 'WAJIB' ? 'pinjaman_wajib' : 'pinjaman_bebas';
+  try {
+    // Hapus juga tagihan bunga terkait pinjaman ini agar tidak meninggalkan tagihan yatim
+    const billSnap = await getDocs(
+      query(
+        collection(db, 'tagihan_bunga'),
+        where('loanId', '==', loan.id),
+        where('loanType', '==', loanType),
+      ),
+    );
+    const refs = [doc(db, coll, loan.id), ...billSnap.docs.map((d) => d.ref)];
+    await deleteDocsInChunks(refs);
+
+    const logBatch = writeBatch(db);
+    addRiwayatToBatch(logBatch, {
+      tanggal: getTodayISO(),
+      jenisAktivitas: loanType === 'WAJIB' ? 'HAPUS_PINJAMAN_WAJIB' : 'HAPUS_PINJAMAN_BEBAS',
+      entitas: loanType === 'WAJIB' ? 'Pinjaman_Wajib' : 'Pinjaman_Bebas',
+      referensiId: loan.id,
+      anggotaNama: loan.anggotaNama,
+      nominal: loan.sisaPokok,
+      keterangan: `Menghapus pinjaman ${loan.kodePinjaman} beserta ${billSnap.size} tagihan terkait`,
+    });
+    await logBatch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${coll}/${loan.id}`);
+  }
+}
+
+export async function deletePeriodeAndBills(periode: PeriodePembayaran) {
+  try {
+    const billSnap = await getDocs(
+      query(collection(db, 'tagihan_bunga'), where('periodeId', '==', periode.id)),
+    );
+    const refs = [
+      doc(db, 'periode_pembayaran', periode.id),
+      ...billSnap.docs.map((d) => d.ref),
+    ];
+    await deleteDocsInChunks(refs);
+
+    const logBatch = writeBatch(db);
+    addRiwayatToBatch(logBatch, {
+      tanggal: getTodayISO(),
+      jenisAktivitas: 'HAPUS_PERIODE',
+      entitas: 'Periode_Pembayaran',
+      referensiId: periode.id,
+      anggotaNama: '',
+      nominal: 0,
+      keterangan: `Menghapus periode ${periode.namaPeriode} beserta ${billSnap.size} tagihan bunga`,
+    });
+    await logBatch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `periode_pembayaran/${periode.id}`);
+  }
+}
+
+export async function deleteTagihanBunga(tagihan: TagihanBunga) {
+  try {
+    await deleteDoc(doc(db, 'tagihan_bunga', tagihan.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `tagihan_bunga/${tagihan.id}`);
+  }
+}
+
+export async function deleteKasMasukPermanent(item: KasMasuk) {
+  try {
+    await deleteDoc(doc(db, 'kas_masuk', item.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `kas_masuk/${item.id}`);
+  }
+}
+
+export async function deleteKasKeluarPermanent(item: KasKeluar) {
+  try {
+    await deleteDoc(doc(db, 'kas_keluar', item.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `kas_keluar/${item.id}`);
+  }
+}
+
+export async function deleteRiwayatItem(id: string) {
+  try {
+    await deleteDoc(doc(db, 'riwayat_transaksi', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `riwayat_transaksi/${id}`);
+  }
+}
+
+// ---- HAPUS SEMUA DATA PER KATEGORI / RESET TOTAL ----
+export async function deleteAllInCollection(collectionName: string): Promise<number> {
+  try {
+    const snap = await getDocs(collection(db, collectionName));
+    return await deleteDocsInChunks(snap.docs.map((d) => d.ref));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, collectionName);
+  }
+}
+
+export async function resetAllApplicationData(): Promise<number> {
+  const uid = requireUid();
+  const collections = [
+    'anggota',
+    'pinjaman_wajib',
+    'pinjaman_bebas',
+    'periode_pembayaran',
+    'tagihan_bunga',
+    'pembayaran',
+    'kas_masuk',
+    'kas_keluar',
+    'saldo_kas',
+    'riwayat_transaksi',
+  ];
+
+  try {
+    let totalDeleted = 0;
+    for (const coll of collections) {
+      const snap = await getDocs(collection(db, coll));
+      totalDeleted += await deleteDocsInChunks(snap.docs.map((d) => d.ref));
+    }
+    // Reset saldoAwal ke 0 tanpa menghapus identitas organisasi
+    const pengSnap = await getDoc(doc(db, 'pengaturan', 'umum'));
+    const existingSettings = pengSnap.exists() ? (pengSnap.data() as Pengaturan) : DEFAULT_PENGATURAN;
+    await setDoc(doc(db, 'pengaturan', 'umum'), {
+      namaOrganisasi: existingSettings.namaOrganisasi || DEFAULT_PENGATURAN.namaOrganisasi,
+      subjudul: existingSettings.subjudul || DEFAULT_PENGATURAN.subjudul,
+      saldoAwal: 0,
+      sukuBungaDefault: existingSettings.sukuBungaDefault || 15,
+      nextRahinaDate: '',
+      nextRahinaLabel: existingSettings.nextRahinaLabel || 'Rahina Anggarkasih Julungwangi',
+      namaKetua: existingSettings.namaKetua || '',
+      namaBendahara: existingSettings.namaBendahara || '',
+      namaMengetahui: existingSettings.namaMengetahui || '',
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+    return totalDeleted;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'reset_all_data');
+  }
+}
+
+// ---- BAYAR LUNAS 1 KLIK GABUNGAN PERIODE (WAJIB + BEBAS) ----
+export async function payMemberPeriodCombined(input: {
+  tanggal: string;
+  anggotaId: string;
+  anggotaNama: string;
+  periodeNama: string;
+  bills: TagihanBunga[];
+  allWajib: PinjamanWajib[];
+  allBebas: PinjamanBebas[];
+}) {
+  const unpaid = input.bills.filter((b) => b.sisaBunga > 0);
+  if (unpaid.length === 0) {
+    throw new Error('Tidak ada tagihan bunga yang perlu dibayar untuk anggota ini.');
+  }
+
+  // Kelompokkan per pinjaman agar pembayaran tetap memisahkan BUNGA_WAJIB dan BUNGA_BEBAS di Kas Masuk
+  const grouped = new Map<string, { loanType: LoanType; loanId: string; bills: TagihanBunga[] }>();
+  for (const b of unpaid) {
+    const key = `${b.loanType}:${b.loanId}`;
+    const cur = grouped.get(key) || { loanType: b.loanType, loanId: b.loanId, bills: [] };
+    cur.bills.push(b);
+    grouped.set(key, cur);
+  }
+
+  const items = [];
+  for (const [, g] of grouped) {
+    const loan =
+      g.loanType === 'WAJIB'
+        ? input.allWajib.find((w) => w.id === g.loanId)
+        : input.allBebas.find((b) => b.id === g.loanId);
+    if (!loan) continue;
+    const totalBunga = g.bills.reduce((a, b) => a + b.sisaBunga, 0);
+    items.push({
+      loan,
+      loanType: g.loanType,
+      bayarPokok: 0,
+      bayarBunga: totalBunga,
+      unpaidTagihan: g.bills,
+    });
+  }
+
+  if (items.length === 0) {
+    throw new Error('Data pinjaman terkait tidak ditemukan.');
+  }
+
+  return commitPaymentTransaction({
+    tanggal: input.tanggal,
+    anggotaId: input.anggotaId,
+    anggotaNama: input.anggotaNama,
+    jenisTransaksi: items.length > 1 ? 'GABUNGAN' : 'BAYAR_BUNGA',
+    keterangan: `Pelunasan bunga gabungan (Wajib + Bebas) — ${input.periodeNama}`,
+    items,
+  });
 }

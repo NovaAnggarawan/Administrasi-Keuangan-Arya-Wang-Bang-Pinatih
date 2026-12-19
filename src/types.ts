@@ -225,6 +225,35 @@ export interface AppDataState {
   users: UserProfile[];
 }
 
+export type JenisTransaksiKegiatan = 'PEMASUKAN' | 'PENGELUARAN';
+
+export interface LaporanKegiatan {
+  id: string;
+  namaKegiatan: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  lokasi: string;
+  penanggungJawab: string;
+  saldoAwal: number;
+  keterangan: string;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface TransaksiKegiatan {
+  id: string;
+  kegiatanId: string;
+  tanggal: string;
+  jenis: JenisTransaksiKegiatan;
+  uraian: string;
+  jumlah: number;
+  keterangan: string;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 export type MenuId =
   | 'dashboard'
   | 'anggota'
@@ -234,6 +263,7 @@ export type MenuId =
   | 'kas_masuk'
   | 'kas_keluar'
   | 'laporan'
+  | 'laporan_kegiatan'
   | 'riwayat'
   | 'pengaturan';
 

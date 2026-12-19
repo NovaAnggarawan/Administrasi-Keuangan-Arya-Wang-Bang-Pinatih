@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus, Search, Trash2, X } from 'lucide-react';
 import { AppDataState, PinjamanBebas } from '../../types';
 import { calculatePeriodInterest, getLoanBreakdown } from '../../utils/finance';
-import { createPinjamanBebas } from '../../services/firestoreService';
+import { createPinjamanBebas, deletePinjaman } from '../../services/firestoreService';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { PaymentMode } from '../PaymentModal';
 import {
   formatRupiah,
@@ -28,6 +29,7 @@ export function PinjamanBebasView({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'AKTIF' | 'CICILAN' | 'LUNAS'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PinjamanBebas | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [anggotaId, setAnggotaId] = useState('');
@@ -87,6 +89,20 @@ export function PinjamanBebasView({
       onNotify(`Pinjaman bebas untuk ${member.nama} berhasil ditambahkan.`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal menambah pinjaman bebas.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await deletePinjaman('BEBAS', deleteTarget);
+      onNotify(`Pinjaman bebas ${deleteTarget.kodePinjaman} berhasil dihapus.`);
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus pinjaman bebas.', 'error');
     } finally {
       setBusy(false);
     }
@@ -239,35 +255,45 @@ export function PinjamanBebasView({
                       </td>
                       {isAdmin && (
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          {loan.status === 'LUNAS' ? (
-                            <span className="text-[11px] text-[#73837C]">
-                              Lunas {formatTanggal(loan.tanggalLunas)}
-                            </span>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_BUNGA')}
-                                className="px-2.5 py-1 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
-                              >
-                                Bunga
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_POKOK')}
-                                className="px-2 py-1 text-xs font-medium border border-[#CFD8D0] text-[#17231E] rounded hover:bg-[#EEF2ED] cursor-pointer"
-                              >
-                                Pokok
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenPayment(loan, 'BEBAS', 'PELUNASAN')}
-                                className="px-2 py-1 text-xs font-medium border border-[#D4C290] text-[#7E601D] bg-[#FBF9F2] rounded hover:bg-[#F5EED8] cursor-pointer"
-                              >
-                                Lunas
-                              </button>
-                            </div>
-                          )}
+                          <div className="inline-flex items-center gap-1.5">
+                            {loan.status === 'LUNAS' ? (
+                              <span className="text-[11px] text-[#73837C] mr-1">
+                                Lunas {formatTanggal(loan.tanggalLunas)}
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_BUNGA')}
+                                  className="px-2.5 py-1 text-xs font-semibold bg-[#0E3B2E] text-white rounded hover:bg-[#14503F] cursor-pointer"
+                                >
+                                  Bunga
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPayment(loan, 'BEBAS', 'BAYAR_POKOK')}
+                                  className="px-2 py-1 text-xs font-medium border border-[#CFD8D0] text-[#17231E] rounded hover:bg-[#EEF2ED] cursor-pointer"
+                                >
+                                  Pokok
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPayment(loan, 'BEBAS', 'PELUNASAN')}
+                                  className="px-2 py-1 text-xs font-medium border border-[#D4C290] text-[#7E601D] bg-[#FBF9F2] rounded hover:bg-[#F5EED8] cursor-pointer"
+                                >
+                                  Lunas
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(loan)}
+                              className="p-1 text-[#56665F] hover:text-[#B91C1C] rounded hover:bg-[#FEF2F2] cursor-pointer"
+                              title="Hapus pinjaman bebas"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -408,6 +434,15 @@ export function PinjamanBebasView({
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Pinjaman Bebas?"
+        description={`Pinjaman ${deleteTarget?.kodePinjaman} milik ${deleteTarget?.anggotaNama} beserta seluruh tagihan bunga terkait akan dihapus permanen.`}
+        confirmLabel="Ya, Hapus"
+        busy={busy}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

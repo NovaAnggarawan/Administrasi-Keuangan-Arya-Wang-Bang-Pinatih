@@ -1103,22 +1103,29 @@ export interface PeriodeBungaPdfPayload {
 
 export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
   const logoDataUrl = await loadLogoDataUrl();
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const contentWidth = pageWidth - 28;
+  const marginX = 10;
+  const contentWidth = pageWidth - marginX * 2;
 
-  // Header strip hijau tua & emas
+  const rowCount = payload.rows.length;
+  const tableFontSize = rowCount > 42 ? 6.5 : rowCount > 30 ? 7.0 : 7.5;
+  const headFontSize = rowCount > 42 ? 6.8 : 7.2;
+  const padY = rowCount > 42 ? 0.9 : rowCount > 30 ? 1.2 : 1.8;
+  const padX = 1.5;
+
+  // Header strip hijau tua & emas (ringkas agar muat 1 halaman portrait)
   doc.setFillColor(14, 59, 46);
-  doc.rect(0, 0, pageWidth, 26, 'F');
+  doc.rect(0, 0, pageWidth, 23, 'F');
   doc.setFillColor(184, 144, 56);
-  doc.rect(0, 26, pageWidth, 1.4, 'F');
+  doc.rect(0, 23, pageWidth, 1.3, 'F');
 
   if (logoDataUrl) {
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(14, 3.5, 19, 19, 2.5, 2.5, 'F');
+    doc.roundedRect(marginX, 3, 17, 17, 2.2, 2.2, 'F');
     try {
-      doc.addImage(logoDataUrl, 'PNG', 15, 4.5, 17, 17);
+      doc.addImage(logoDataUrl, 'PNG', marginX + 1, 4, 15, 15);
     } catch {
       // Abaikan jika gagal menyisipkan gambar
     }
@@ -1126,35 +1133,35 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13.5);
-  doc.text(pdfText(payload.namaOrganisasi.toUpperCase()), pageWidth / 2 + (logoDataUrl ? 6 : 0), 11, {
+  doc.setFontSize(12);
+  doc.text(pdfText(payload.namaOrganisasi.toUpperCase()), pageWidth / 2 + (logoDataUrl ? 6 : 0), 10, {
     align: 'center',
   });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(8.5);
   doc.setTextColor(235, 222, 185);
-  doc.text(pdfText(payload.subjudul), pageWidth / 2 + (logoDataUrl ? 6 : 0), 17.5, {
+  doc.text(pdfText(payload.subjudul), pageWidth / 2 + (logoDataUrl ? 6 : 0), 16, {
     align: 'center',
   });
 
   // Judul & informasi periode
   doc.setTextColor(23, 35, 30);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.text('Daftar Pembayaran Bunga', 14, 36);
+  doc.setFontSize(11);
+  doc.text('Daftar Pembayaran Bunga', marginX, 31);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(8);
   doc.setTextColor(86, 102, 95);
-  doc.text(pdfText(`Periode: ${payload.namaPeriode}`), 14, 42);
-  doc.text(pdfText(`Tanggal Cetak: ${formatTanggalPanjang(getTodayISO())}`), pageWidth - 14, 42, {
+  doc.text(pdfText(`Periode: ${payload.namaPeriode}`), marginX, 36);
+  doc.text(pdfText(`Tanggal Cetak: ${formatTanggalPanjang(getTodayISO())}`), pageWidth - marginX, 36, {
     align: 'right',
   });
   doc.text(
     pdfText(`Rahina Anggarkasih Julungwangi: ${formatTanggal(payload.tanggalRahina)}`),
-    14,
-    47,
+    marginX,
+    40.5,
   );
 
   const totalPinjamanWajib = payload.rows.reduce((sum, r) => sum + r.pinjamanWajib, 0);
@@ -1205,21 +1212,22 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
   const footCellStyle = {
     halign: 'right' as const,
     fontStyle: 'bold' as const,
+    fontSize: tableFontSize,
     textColor: [14, 59, 46] as [number, number, number],
     fillColor: [242, 246, 242] as [number, number, number],
   };
 
   autoTable(doc, {
-    startY: 53,
+    startY: 44.5,
     head: [
       [
         { content: 'No', styles: { halign: 'center' } },
         { content: 'Nama Anggota', styles: { halign: 'left' } },
-        { content: 'Pinjaman Wajib', styles: { halign: 'right' } },
-        { content: 'Pinjaman Bebas', styles: { halign: 'right' } },
-        { content: 'Bunga Wajib', styles: { halign: 'right' } },
-        { content: 'Bunga Bebas', styles: { halign: 'right' } },
-        { content: 'Total Pembayaran', styles: { halign: 'right' } },
+        { content: 'Pinjaman\nWajib', styles: { halign: 'right' } },
+        { content: 'Pinjaman\nBebas', styles: { halign: 'right' } },
+        { content: 'Bunga\nWajib', styles: { halign: 'right' } },
+        { content: 'Bunga\nBebas', styles: { halign: 'right' } },
+        { content: 'Total\nPembayaran', styles: { halign: 'right' } },
       ],
     ],
     body: bodyRows,
@@ -1258,37 +1266,45 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
     showFoot: 'lastPage',
     theme: 'grid',
     styles: {
-      fontSize: 8.5,
-      cellPadding: 2.8,
+      fontSize: tableFontSize,
+      cellPadding: { top: padY, right: padX, bottom: padY, left: padX },
       textColor: [23, 35, 30],
       lineColor: [224, 229, 223],
       lineWidth: 0.2,
       valign: 'middle',
+      overflow: 'linebreak',
     },
     headStyles: {
       fillColor: [14, 59, 46],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 8.5,
+      fontSize: headFontSize,
+      cellPadding: { top: 2, right: padX, bottom: 2, left: padX },
     },
     columnStyles: {
-      0: { cellWidth: 10, halign: 'center' },
-      2: { cellWidth: 36, halign: 'right' },
-      3: { cellWidth: 36, halign: 'right' },
-      4: { cellWidth: 34, halign: 'right' },
-      5: { cellWidth: 34, halign: 'right' },
-      6: { cellWidth: 38, halign: 'right' },
+      0: { cellWidth: 8, halign: 'center' },
+      2: { cellWidth: 26, halign: 'right' },
+      3: { cellWidth: 26, halign: 'right' },
+      4: { cellWidth: 24, halign: 'right' },
+      5: { cellWidth: 24, halign: 'right' },
+      6: { cellWidth: 28, halign: 'right' },
     },
     alternateRowStyles: { fillColor: [250, 251, 249] },
-    margin: { left: 14, right: 14 },
+    margin: { left: marginX, right: marginX, bottom: 12 },
   });
 
   const lastY =
     (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 80;
 
-  // Area tanda tangan (nama dulu baru garis bawah)
-  const sigY = lastY + 12 > pageHeight - 40 ? (doc.addPage(), 28) : lastY + 12;
-  doc.setFontSize(9);
+  // Area tanda tangan (nama dulu baru garis bawah, diupayakan tetap di halaman 1)
+  const sigGap = rowCount > 35 ? 7 : 10;
+  const sigNameOffset = rowCount > 35 ? 16 : 19;
+  const sigBlockHeight = sigNameOffset + 5;
+  const sigY =
+    lastY + sigGap + sigBlockHeight > pageHeight - 10
+      ? (doc.addPage(), 26)
+      : lastY + sigGap;
+  doc.setFontSize(8.2);
   doc.setTextColor(23, 35, 30);
 
   const colW = contentWidth / 3;
@@ -1299,15 +1315,15 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
   ];
 
   signers.forEach((sg, i) => {
-    const cx = 14 + colW * i + colW / 2;
+    const cx = marginX + colW * i + colW / 2;
     const nameStr = pdfText(sg.name);
     doc.setFont('helvetica', 'normal');
     doc.text(sg.role, cx, sigY, { align: 'center' });
     doc.setFont('helvetica', 'bold');
-    doc.text(nameStr, cx, sigY + 22, { align: 'center' });
-    const halfLineW = Math.max(22, Math.min(colW / 2 - 4, doc.getTextWidth(nameStr) / 2 + 2));
+    doc.text(nameStr, cx, sigY + sigNameOffset, { align: 'center' });
+    const halfLineW = Math.max(20, Math.min(colW / 2 - 4, doc.getTextWidth(nameStr) / 2 + 2));
     doc.setDrawColor(160, 170, 165);
-    doc.line(cx - halfLineW, sigY + 23.6, cx + halfLineW, sigY + 23.6);
+    doc.line(cx - halfLineW, sigY + sigNameOffset + 1.5, cx + halfLineW, sigY + sigNameOffset + 1.5);
   });
 
   // Footer halaman
@@ -1315,14 +1331,14 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
   for (let p = 1; p <= pageCount; p++) {
     doc.setPage(p);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     doc.setTextColor(120, 130, 125);
     doc.text(
       pdfText(`Dicetak pada ${formatTanggal(getTodayISO())} · Keuangan Keluarga Arya Wang Bang Pinatih`),
-      14,
-      pageHeight - 8,
+      marginX,
+      pageHeight - 6,
     );
-    doc.text(`Halaman ${p} / ${pageCount}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+    doc.text(`Halaman ${p} / ${pageCount}`, pageWidth - marginX, pageHeight - 6, { align: 'right' });
   }
 
   const cleanName = payload.namaPeriode.replace(/[^a-zA-Z0-9]+/g, '_');

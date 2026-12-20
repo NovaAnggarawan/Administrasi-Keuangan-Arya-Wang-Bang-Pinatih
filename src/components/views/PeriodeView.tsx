@@ -193,6 +193,18 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
       );
   }, [allBillsInPeriod, memberCodeMap]);
 
+  const combinedTotals = useMemo(() => {
+    return combinedRows.reduce(
+      (acc, r) => ({
+        pinjamanWajib: acc.pinjamanWajib + r.dasarPokokWajib,
+        pinjamanBebas: acc.pinjamanBebas + r.dasarPokokBebas,
+        bungaWajib: acc.bungaWajib + r.bungaWajib,
+        bungaBebas: acc.bungaBebas + r.bungaBebas,
+      }),
+      { pinjamanWajib: 0, pinjamanBebas: 0, bungaWajib: 0, bungaBebas: 0 },
+    );
+  }, [combinedRows]);
+
   const singleTypeBills = useMemo(() => {
     if (typeFilter === 'ALL') return [];
     return allBillsInPeriod.filter((t) => t.loanType === typeFilter);
@@ -449,6 +461,8 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
         tanggalRahina: selectedPeriod.tanggalRahina,
         rows: combinedRows.map((row) => ({
           anggotaNama: row.anggotaNama,
+          pinjamanWajib: row.dasarPokokWajib,
+          pinjamanBebas: row.dasarPokokBebas,
           bungaWajib: row.bungaWajib,
           bungaBebas: row.bungaBebas,
           totalPembayaran: row.totalBunga,
@@ -797,24 +811,40 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F6F8F5] px-3 py-2 text-[11px]">
-                          <div className="min-w-0">
-                            <p className="text-[#6B7A73] text-[10px]">Bunga Wajib</p>
-                            <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
-                              {row.bungaWajib > 0 ? formatRupiah(row.bungaWajib) : '—'}
-                            </p>
+                        <div className="rounded-xl bg-[#F6F8F5] px-3 py-2 text-[11px] space-y-1.5">
+                          <div className="grid grid-cols-2 gap-2 pb-1.5 border-b border-[#E5EAE4]">
+                            <div className="min-w-0">
+                              <p className="text-[#6B7A73] text-[10px]">Pinjaman Wajib</p>
+                              <p className="font-mono font-semibold text-[#17231E] tabular-nums truncate">
+                                {row.dasarPokokWajib > 0 ? formatRupiah(row.dasarPokokWajib) : '—'}
+                              </p>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <p className="text-[#6B7A73] text-[10px]">Pinjaman Bebas</p>
+                              <p className="font-mono font-semibold text-[#17231E] tabular-nums truncate">
+                                {row.dasarPokokBebas > 0 ? formatRupiah(row.dasarPokokBebas) : '—'}
+                              </p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-[#6B7A73] text-[10px]">Bunga Bebas</p>
-                            <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
-                              {row.bungaBebas > 0 ? formatRupiah(row.bungaBebas) : '—'}
-                            </p>
-                          </div>
-                          <div className="min-w-0 text-right">
-                            <p className="text-[#6B7A73] text-[10px]">Total</p>
-                            <p className="font-mono font-bold text-[#0E3B2E] tabular-nums truncate">
-                              {formatRupiah(row.totalBunga)}
-                            </p>
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[#6B7A73] text-[10px]">Bunga Wajib</p>
+                              <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                                {row.bungaWajib > 0 ? formatRupiah(row.bungaWajib) : '—'}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[#6B7A73] text-[10px]">Bunga Bebas</p>
+                              <p className="font-mono font-medium text-[#17231E] tabular-nums truncate">
+                                {row.bungaBebas > 0 ? formatRupiah(row.bungaBebas) : '—'}
+                              </p>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <p className="text-[#6B7A73] text-[10px]">Total Bunga</p>
+                              <p className="font-mono font-bold text-[#0E3B2E] tabular-nums truncate">
+                                {formatRupiah(row.totalBunga)}
+                              </p>
+                            </div>
                           </div>
                         </div>
 
@@ -900,20 +930,22 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                       <th className="sticky left-[44px] z-20 bg-[#F6F8F5] max-w-[160px] sm:max-w-none px-3.5 py-3 font-medium border-r border-[#E0E5DF] shadow-[2px_0_4px_-2px_rgba(14,59,46,0.12)]">
                         Nama Anggota
                       </th>
-                      <th className="px-4 py-3 font-medium text-right">Bunga Wajib (15%)</th>
-                      <th className="px-4 py-3 font-medium text-right">Bunga Bebas (15%)</th>
-                      <th className="px-4 py-3 font-medium text-right">Total Tagihan</th>
-                      <th className="px-4 py-3 font-medium text-right">Dibayar</th>
-                      <th className="px-4 py-3 font-medium text-right">Sisa Total</th>
-                      <th className="px-4 py-3 font-medium">Tgl. Bayar</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      {isAdmin && <th className="px-4 py-3 font-medium text-right">Aksi</th>}
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Pinjaman Wajib</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Pinjaman Bebas</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Bunga Wajib (15%)</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Bunga Bebas (15%)</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Total Tagihan</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Dibayar</th>
+                      <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Sisa Total</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Tgl. Bayar</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
+                      {isAdmin && <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Aksi</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EEF1ED]">
                     {combinedRows.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="px-5 py-10 text-center text-sm text-[#56665F]">
+                        <td colSpan={isAdmin ? 12 : 11} className="px-5 py-10 text-center text-sm text-[#56665F]">
                           Belum ada tagihan pada periode ini.
                         </td>
                       </tr>
@@ -945,6 +977,12 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                                 {row.nomorAnggota ? `${row.nomorAnggota} · ` : ''}
                                 {row.kodeList.join(' + ')}
                               </p>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#17231E] tabular-nums whitespace-nowrap">
+                              {row.dasarPokokWajib > 0 ? formatRupiah(row.dasarPokokWajib) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-[#17231E] tabular-nums whitespace-nowrap">
+                              {row.dasarPokokBebas > 0 ? formatRupiah(row.dasarPokokBebas) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right font-mono text-xs text-[#56665F] tabular-nums whitespace-nowrap">
                               {row.bungaWajib > 0 ? formatRupiah(row.bungaWajib) : '—'}
@@ -1018,8 +1056,20 @@ export function PeriodeView({ data, isAdmin, onNotify, onOpenPayment }: PeriodeV
                   {combinedRows.length > 0 && (
                     <tfoot>
                       <tr className="bg-[#EEF5F1] border-t border-[#D4E0D8] text-xs font-bold text-[#0E3B2E]">
-                        <td colSpan={4} className="px-4 py-3 text-right">
+                        <td colSpan={2} className="px-4 py-3 text-right whitespace-nowrap">
                           TOTAL PERIODE INI
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatRupiah(combinedTotals.pinjamanWajib)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatRupiah(combinedTotals.pinjamanBebas)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatRupiah(combinedTotals.bungaWajib)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatRupiah(combinedTotals.bungaBebas)}
                         </td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
                           {formatRupiah(stats.totalTagihan)}

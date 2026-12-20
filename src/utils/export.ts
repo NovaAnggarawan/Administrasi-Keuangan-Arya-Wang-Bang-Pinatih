@@ -1083,6 +1083,8 @@ export async function exportActivityReportPDF(payload: ActivityPdfPayload) {
 
 export interface PeriodeBungaPdfRow {
   anggotaNama: string;
+  pinjamanWajib: number;
+  pinjamanBebas: number;
   bungaWajib: number;
   bungaBebas: number;
   totalPembayaran: number;
@@ -1101,8 +1103,9 @@ export interface PeriodeBungaPdfPayload {
 
 export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
   const logoDataUrl = await loadLogoDataUrl();
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const contentWidth = pageWidth - 28;
 
   // Header strip hijau tua & emas
@@ -1154,6 +1157,8 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
     47,
   );
 
+  const totalPinjamanWajib = payload.rows.reduce((sum, r) => sum + r.pinjamanWajib, 0);
+  const totalPinjamanBebas = payload.rows.reduce((sum, r) => sum + r.pinjamanBebas, 0);
   const totalBungaWajib = payload.rows.reduce((sum, r) => sum + r.bungaWajib, 0);
   const totalBungaBebas = payload.rows.reduce((sum, r) => sum + r.bungaBebas, 0);
   const totalPembayaran = payload.rows.reduce((sum, r) => sum + r.totalPembayaran, 0);
@@ -1163,6 +1168,14 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
       ? payload.rows.map((r, idx) => [
           { content: String(idx + 1), styles: { halign: 'center' as const } },
           { content: pdfText(r.anggotaNama), styles: { halign: 'left' as const } },
+          {
+            content: r.pinjamanWajib > 0 ? pdfText(formatRupiah(r.pinjamanWajib)) : '-',
+            styles: { halign: 'right' as const },
+          },
+          {
+            content: r.pinjamanBebas > 0 ? pdfText(formatRupiah(r.pinjamanBebas)) : '-',
+            styles: { halign: 'right' as const },
+          },
           {
             content: r.bungaWajib > 0 ? pdfText(formatRupiah(r.bungaWajib)) : '-',
             styles: { halign: 'right' as const },
@@ -1180,7 +1193,7 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
           [
             {
               content: 'Belum ada tagihan bunga pada periode ini.',
-              colSpan: 5,
+              colSpan: 7,
               styles: {
                 halign: 'center' as const,
                 textColor: [86, 102, 95] as [number, number, number],
@@ -1189,12 +1202,21 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
           ],
         ];
 
+  const footCellStyle = {
+    halign: 'right' as const,
+    fontStyle: 'bold' as const,
+    textColor: [14, 59, 46] as [number, number, number],
+    fillColor: [242, 246, 242] as [number, number, number],
+  };
+
   autoTable(doc, {
     startY: 53,
     head: [
       [
         { content: 'No', styles: { halign: 'center' } },
         { content: 'Nama Anggota', styles: { halign: 'left' } },
+        { content: 'Pinjaman Wajib', styles: { halign: 'right' } },
+        { content: 'Pinjaman Bebas', styles: { halign: 'right' } },
         { content: 'Bunga Wajib', styles: { halign: 'right' } },
         { content: 'Bunga Bebas', styles: { halign: 'right' } },
         { content: 'Total Pembayaran', styles: { halign: 'right' } },
@@ -1208,39 +1230,27 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
               {
                 content: 'TOTAL',
                 colSpan: 2,
-                styles: {
-                  halign: 'right',
-                  fontStyle: 'bold',
-                  textColor: [14, 59, 46],
-                  fillColor: [242, 246, 242],
-                },
+                styles: footCellStyle,
+              },
+              {
+                content: pdfText(formatRupiah(totalPinjamanWajib)),
+                styles: footCellStyle,
+              },
+              {
+                content: pdfText(formatRupiah(totalPinjamanBebas)),
+                styles: footCellStyle,
               },
               {
                 content: pdfText(formatRupiah(totalBungaWajib)),
-                styles: {
-                  halign: 'right',
-                  fontStyle: 'bold',
-                  textColor: [14, 59, 46],
-                  fillColor: [242, 246, 242],
-                },
+                styles: footCellStyle,
               },
               {
                 content: pdfText(formatRupiah(totalBungaBebas)),
-                styles: {
-                  halign: 'right',
-                  fontStyle: 'bold',
-                  textColor: [14, 59, 46],
-                  fillColor: [242, 246, 242],
-                },
+                styles: footCellStyle,
               },
               {
                 content: pdfText(formatRupiah(totalPembayaran)),
-                styles: {
-                  halign: 'right',
-                  fontStyle: 'bold',
-                  textColor: [14, 59, 46],
-                  fillColor: [242, 246, 242],
-                },
+                styles: footCellStyle,
               },
             ],
           ]
@@ -1263,9 +1273,11 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
     },
     columnStyles: {
       0: { cellWidth: 10, halign: 'center' },
-      2: { cellWidth: 34, halign: 'right' },
-      3: { cellWidth: 34, halign: 'right' },
-      4: { cellWidth: 36, halign: 'right' },
+      2: { cellWidth: 36, halign: 'right' },
+      3: { cellWidth: 36, halign: 'right' },
+      4: { cellWidth: 34, halign: 'right' },
+      5: { cellWidth: 34, halign: 'right' },
+      6: { cellWidth: 38, halign: 'right' },
     },
     alternateRowStyles: { fillColor: [250, 251, 249] },
     margin: { left: 14, right: 14 },
@@ -1275,7 +1287,7 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
     (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 80;
 
   // Area tanda tangan (nama dulu baru garis bawah)
-  const sigY = lastY + 14 > 252 ? (doc.addPage(), 28) : lastY + 14;
+  const sigY = lastY + 12 > pageHeight - 40 ? (doc.addPage(), 28) : lastY + 12;
   doc.setFontSize(9);
   doc.setTextColor(23, 35, 30);
 
@@ -1308,9 +1320,9 @@ export async function exportPeriodeBungaPDF(payload: PeriodeBungaPdfPayload) {
     doc.text(
       pdfText(`Dicetak pada ${formatTanggal(getTodayISO())} · Keuangan Keluarga Arya Wang Bang Pinatih`),
       14,
-      290,
+      pageHeight - 8,
     );
-    doc.text(`Halaman ${p} / ${pageCount}`, pageWidth - 14, 290, { align: 'right' });
+    doc.text(`Halaman ${p} / ${pageCount}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
   }
 
   const cleanName = payload.namaPeriode.replace(/[^a-zA-Z0-9]+/g, '_');
